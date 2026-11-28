@@ -184,7 +184,7 @@ origin config profile
 | `output-format` | `ORIGINCLOUD_OUTPUT_FORMAT` | `table`, `wide`, `json` or `name` (see [Output](#output)); `--output` (`-o`) overrides it. |
 | `default-project` | `ORIGINCLOUD_PROJECT` | `--project` of the generated commands, such as `origin pvs`'s, when not given. |
 | `default-zone` | `ORIGINCLOUD_ZONE` | `--zone` of the generated commands, when not given; not of the lists, which list every zone without `--zone`. |
-| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability` and `kms` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. |
+| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms` and `secretmanager` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability`, `kms` and `secretmanager` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. |
 | `credentials-file` | `ORIGINCLOUD_CREDENTIALS_FILE` | A service account key's credentials file, as `origin iam create-service-account-key --credentials-file` writes it: every command calls the API as that service account, before a CI job's token and the login session. |
 | `impersonate-service-account` | `ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT` | A service account's full name: every command acts as that account by impersonation, with the credentials found (see [Impersonating a service account](#impersonating-a-service-account)); `--impersonate-service-account` overrides it. |
 
@@ -283,6 +283,15 @@ A group per service of the API:
 - `origin kms`: encryption and signing keys, kept by the platform, and
   their versions and public keys; encrypting, decrypting, signing and data
   keys; and the grants that let a platform host use a key.
+- `origin secretmanager`: regional secrets and their immutable versions,
+  with a recovery window after a delete (`restore-secret`). A version's
+  payload is binary and secret: `add-secret-version --data-file PATH` (or `-`
+  for standard input) reads it from a file, never from an argument, where it
+  would be in your shell's history, and `access-secret-version` writes it,
+  byte for byte, to standard output, or to `--out-file`, and prints nothing
+  else of it: `origin secretmanager access-secret-version --secret db-password
+  --version latest > db-password`. On an instance running as a service account,
+  it calls the API as that account, with no login.
 
 Their commands are generated from the API definitions in
 [origincloudhq/api](https://github.com/origincloudhq/api) and call the

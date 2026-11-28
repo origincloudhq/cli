@@ -30,14 +30,14 @@ pub enum Commands {
     ListGrants(ListGrantsArgs),
     #[command(
         name = "create-grant",
-        about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, and with `CONFLICT` for a key that isn't enabled",
-        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, and with `CONFLICT` for a key that isn't enabled. Needs `kms.grant.create` on the project."
+        about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key",
+        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key. Needs `kms.grant.create` on the project."
     )]
     CreateGrant(CreateGrantArgs),
     #[command(
         name = "renew-grant",
         about = "Extends a grant that hasn't expired to `--ttl` from now",
-        long_about = "Extends a grant that hasn't expired to `--ttl` from now. An expired grant isn't renewed: `CONFLICT`, and a new one is made instead. Needs `kms.grant.update` on the project."
+        long_about = "Extends a grant that hasn't expired to `--ttl` from now. An expired grant isn't renewed: `CONFLICT`, and a new one is made instead. A grant whose encryption context was retired on the key since isn't renewed either: `FORBIDDEN`. Needs `kms.grant.update` on the project."
     )]
     RenewGrant(RenewGrantArgs),
     #[command(
@@ -89,21 +89,27 @@ pub enum Commands {
     )]
     RotateKey(RotateKeyArgs),
     #[command(
+        name = "retire-encryption-context",
+        about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`",
+        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the project, which no customer role holds."
+    )]
+    RetireEncryptionContext(RetireEncryptionContextArgs),
+    #[command(
         name = "encrypt",
         about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context",
-        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, and with `BAD_REQUEST` for a signing key. Needs `kms.key.encrypt` on the project."
+        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, with `BAD_REQUEST` for a signing key, and with `FORBIDDEN` under a context retired on the key. Needs `kms.key.encrypt` on the project."
     )]
     Encrypt(EncryptArgs),
     #[command(
         name = "decrypt",
         about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context",
-        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, and with `CONFLICT` for a key that isn't enabled. Needs `kms.key.decrypt` on the project."
+        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` under a context retired on the key, whatever the ciphertext. Needs `kms.key.decrypt` on the project."
     )]
     Decrypt(DecryptArgs),
     #[command(
         name = "generate-data-key",
         about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context",
-        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Needs `kms.key.generate_data_key` on the project."
+        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Refused with `FORBIDDEN` under a context retired on the key. Needs `kms.key.generate_data_key` on the project."
     )]
     GenerateDataKey(GenerateDataKeyArgs),
     #[command(
@@ -137,6 +143,9 @@ pub async fn run(
         Commands::DeleteKey(args) => delete_key(ctx, args).await,
         Commands::UndeleteKey(args) => undelete_key(ctx, args).await,
         Commands::RotateKey(args) => rotate_key(ctx, args).await,
+        Commands::RetireEncryptionContext(args) => {
+            retire_encryption_context(ctx, args).await
+        }
         Commands::Encrypt(args) => encrypt(ctx, args).await,
         Commands::Decrypt(args) => decrypt(ctx, args).await,
         Commands::GenerateDataKey(args) => generate_data_key(ctx, args).await,
@@ -1022,6 +1031,72 @@ async fn call_rotate_key(
     request: ::origincloud_kms::v1beta1::RotateKeyRequest,
 ) -> ::core::result::Result<::origincloud_kms::v1beta1::Key, ::origincloud_core::Error> {
     ::origincloud_kms::v1beta1::KeyClient::new(client.sdk()).rotate_key(request).await
+}
+/// The flags of `retire-encryption-context`.
+#[derive(clap::Args, Debug)]
+pub struct RetireEncryptionContextArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The platform-managed key to retire the context on.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}`, or its relative name, `projects/{project}/regions/{region}/keys/{key}`.
+    #[arg(long = "key", value_name = "KEY")]
+    pub key: String,
+    /// The encryption context to retire, exactly: at least one pair.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "encryption-context", value_name = "KEY=VALUE", required = true)]
+    pub encryption_context: Vec<TagArg>,
+    /// A UUID; a repeat with the same id within a day returns the key as the
+    /// first request left it. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn retire_encryption_context(
+    ctx: &Context<'_>,
+    args: RetireEncryptionContextArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/keys/{key}"],
+            &["kms"],
+            "key",
+            Some(args.key.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/keys/{key}"],
+            &["kms"],
+            "key",
+            args.key.as_str(),
+        )?;
+    let request = ::origincloud_kms::v1beta1::RetireEncryptionContextRequest {
+        name,
+        encryption_context: tags(&args.encryption_context),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_retire_encryption_context(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.kms.v1beta1.Key")
+}
+async fn call_retire_encryption_context(
+    client: &ReadClient,
+    request: ::origincloud_kms::v1beta1::RetireEncryptionContextRequest,
+) -> ::core::result::Result<::origincloud_kms::v1beta1::Key, ::origincloud_core::Error> {
+    ::origincloud_kms::v1beta1::KeyClient::new(client.sdk())
+        .retire_encryption_context(request)
+        .await
 }
 /// The flags of `encrypt`.
 #[derive(clap::Args, Debug)]

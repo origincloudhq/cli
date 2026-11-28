@@ -11,6 +11,10 @@ pub async fn run_mcp_command(profile: &ClientProfile, args: ServeArgs) -> anyhow
     let options = Options {
         toolsets: (!args.flags.toolsets.is_empty()).then_some(args.flags.toolsets),
         read_only: args.flags.read_only,
+        // Reads that return secret material, such as a secret version's
+        // plaintext, stay behind the MCP server's review gate: a session
+        // never exposes them to the model.
+        allow_sensitive: false,
         defaults: Defaults {
             project: profile.default_project.clone(),
             zone: profile.default_zone.clone(),
