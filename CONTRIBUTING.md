@@ -161,7 +161,9 @@ resource name is a repeatable flag, refusing an element given twice in an
 `UNORDERED_LIST`.
 
 A field with explicit presence (proto3 `optional`) is an `Option` flag, and
-a key of a nested message the same: sent when given, zero included, left
+a key of a nested message the same (an optional resource name, such as a
+secret's `kms_key`, is a flag taking its id or whole name, checked as a
+required one is): sent when given, zero included, left
 out when not; in an update, `--no-{field}` unsets it, naming it in the mask
 as setting it does. A oneof of a request or of the resource it carries is
 one flag per member, in a clap group allowing one at most; a member that is
@@ -222,6 +224,19 @@ service, method and request field (`pvs`, `UpdateVolume`, `volume.size_gib`):
   the API returns in that response alone, such as `CreateKeyPair`'s
   `private_key`: the command prints the response as any other, and its
   `notice` on standard error when the field isn't empty;
+- `[[bytes_in]]` names a message field of a method's request that holds one
+  `bytes` field, such as `AddSecretVersion`'s `payload`: its flag,
+  `--{flag}` (`--data-file`), takes a path or `-` for standard input, and the
+  file's content, byte for byte, is the message's bytes. The message's own
+  flags (`--payload-json`) are left out, so that a secret is never an
+  argument, in the shell's history and every process listing. Generation
+  fails for a field that isn't a required message with only a `bytes` field;
+- `[[bytes_out]]` names a message field of a method's response that holds one
+  `bytes` field, such as `AccessSecretVersion`'s `payload`: the command writes
+  the bytes, byte for byte, to standard output, or, with `--{flag}`
+  (`--out-file`), to a file claimed before the request (created `0600`, an
+  existing one refused unless `--overwrite`), and prints nothing of them
+  with the rest of the response;
 - `[[to_file]]` names a string field of a method's response holding a
   secret the API returns in that response alone, which the command writes to
   a file instead of printing it, such as `CreateServiceAccountKey`'s

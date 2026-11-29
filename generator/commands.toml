@@ -560,6 +560,33 @@ method = "AssumeServiceAccount"
 field = "oidc_token"
 why = "The OIDC token is a credential, and a CI job or a credential helper has it in a file."
 
+# A message field of a request holding one `bytes` field, such as a secret
+# version's payload: its flag, `--{flag}`, takes a path or `-` for standard
+# input, and the file's content is sent byte for byte. The message's own
+# flags, `--payload-json`, are left out, so that the bytes are never an
+# argument, in the shell's history and every process listing. Generation
+# fails for a field that isn't a required message with one bytes field.
+[[bytes_in]]
+service = "secretmanager"
+method = "AddSecretVersion"
+field = "payload"
+flag = "data-file"
+why = "A payload is a secret: an argument would be in the shell's history and every process listing."
+
+# A message field of a response holding one `bytes` field, such as a secret
+# version's payload: the command writes the bytes, byte for byte, to standard
+# output, or to the file `--{flag}` names (claimed before the request, created
+# `0600`, an existing one refused unless `--overwrite`), and never prints
+# them with the rest of the response. Generation fails for a field that isn't
+# a message of the response with one bytes field.
+[[bytes_out]]
+service = "secretmanager"
+method = "AccessSecretVersion"
+field = "payload"
+flag = "out-file"
+what = "the payload"
+why = "A payload is a secret, and binary: it is written as it is, never as JSON, and never logged."
+
 # A message field of a request whose `KEY=VALUE` form requires none of the
 # keys its message requires: the message is an override of another, and sets
 # only the fields it changes. Generation fails for one that has no

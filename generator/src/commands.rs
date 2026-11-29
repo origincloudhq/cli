@@ -54,7 +54,7 @@ use prost_reflect::{
 };
 
 use crate::docs::{self, Comments, Vocabulary};
-use crate::policy::Policy;
+use crate::policy::{BytesIn, Policy};
 
 pub(crate) const OPERATION: &str = "google.longrunning.Operation";
 pub(crate) const EMPTY: &str = "google.protobuf.Empty";
@@ -1334,13 +1334,15 @@ fn kind(cx: &Cx<'_>, field: &FieldDescriptor) -> Result<Kind2, String> {
         )),
         // Explicit presence (proto3 `optional`).
         Some(_) => match kind_of(cx, field)? {
-            k @ (Kind2::Scalar(_) | Kind2::Bool | Kind2::Enum(..) | Kind2::Bytes) => {
-                Ok(Kind2::Optional(Box::new(k)))
-            }
+            k @ (Kind2::Scalar(_)
+            | Kind2::Bool
+            | Kind2::Enum(..)
+            | Kind2::Bytes
+            | Kind2::Reference(_)) => Ok(Kind2::Optional(Box::new(k))),
             // Already set or unset.
             k @ (Kind2::Duration | Kind2::Timestamp | Kind2::Message(_)) => Ok(k),
             _ => Err(format!(
-                "the optional field {} is a resource name, which isn't supported",
+                "the optional field {} is a list or a map, which isn't supported",
                 field.name()
             )),
         },
@@ -2083,6 +2085,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         } else if cx.policy.read_from_file(cx.own, m.name(), field.name()) {
             b.vocabulary
                 .insert(field.name().to_owned(), file_long(&field));
+        } else if let Some(entry) = cx.policy.bytes_in(cx.own, m.name(), field.name()) {
+            b.vocabulary
+                .insert(field.name().to_owned(), entry.flag.clone());
         } else if field.name() == "parent" && cx.policy.project_flag(cx.own, m.name(), "parent") {
             b.vocabulary
                 .insert("parent".to_owned(), "project".to_owned());
@@ -2338,6 +2343,8 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 ));
             }
             file_flag(&mut b, &field, &k, required, &doc)?
+        } else if let Some(entry) = cx.policy.bytes_in(cx.own, m.name(), &name) {
+            bytes_in_flag(&mut b, &field, &k, required, entry, &doc)?
         } else if let Some(default) = cx.policy.default_value(cx.own, m.name(), &name) {
             if !matches!(k, Kind2::Enum(..)) {
                 return Err(format!(
@@ -2564,6 +2571,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     // The `bytes` fields of a plain response written to a file or standard
     // output when their flag is given: (the field, its flag, what it is).
     let mut byte_outs: Vec<(String, String, String)> = Vec::new();
+    // A message of the response holding one `bytes` field, written out
+    // (`bytes_out`): the message's field, its field of bytes, what they are.
+    let mut payload_out: Option<(String, String, String)> = None;
     if destructive {
         let (singular, target_expr) = target
             .clone()
@@ -2745,6 +2755,68 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 }
             }
         }
+        // A message of the response holding one `bytes` field, such as a
+        // secret version's payload, is never printed: its bytes go, byte for
+        // byte, to standard output or to `--{flag}`'s file, claimed before
+        // the request is sent.
+        if let Some(entry) = cx.policy.bytes_out(cx.own, m.name()) {
+            let field = response
+                .get_field_by_name(&entry.field)
+                .filter(|f| only_bytes(f).is_some())
+                .ok_or_else(|| {
+                    format!(
+                        "commands.toml's bytes_out names {}, which isn't a message of its \
+                         response with one bytes field",
+                        entry.field
+                    )
+                })?;
+            if result.is_some() || unpaged_list.is_some() || response.full_name() == EMPTY {
+                return Err(
+                    "commands.toml's bytes_out is only for a method answering with its response"
+                        .to_owned(),
+                );
+            }
+            let flag_ident = ident(&entry.flag.to_snake_case());
+            if b.flags
+                .iter()
+                .any(|f| f.ident == flag_ident || f.ident == "overwrite")
+            {
+                return Err(format!(
+                    "the flag --{} of the response's {} is a flag of the request",
+                    entry.flag, entry.field
+                ));
+            }
+            b.flags.push(Flag {
+                ident: flag_ident.clone(),
+                long: entry.flag.clone(),
+                doc: format!(
+                    "Write the {what}, byte for byte, to this file instead of standard output, \
+                     where it goes without this flag, and is never printed with the rest of \
+                     the response. The file is created readable by you alone; an existing file \
+                     is refused unless `--overwrite` is given.",
+                    what = entry.what.trim_start_matches("the ")
+                ),
+                ty: "Option<::std::path::PathBuf>".to_owned(),
+                attrs: vec!["value_name = \"PATH\"".to_owned()],
+            });
+            b.flags.push(Flag {
+                ident: "overwrite".to_owned(),
+                long: "overwrite".to_owned(),
+                doc: format!(
+                    "Replace the file `--{}` names when it exists, once the response is in.",
+                    entry.flag
+                ),
+                ty: "bool".to_owned(),
+                attrs: Vec::new(),
+            });
+            let _ = writeln!(
+                call,
+                "let sink = match args.{flag_ident}.as_deref() {{ Some(path) => ByteSink::claim(path, args.overwrite, {:?})?, None => ByteSink::Stdout }};",
+                entry.flag
+            );
+            let inner = only_bytes(&field).expect("checked above");
+            payload_out = Some((ident(field.name()), ident(inner.name()), entry.what.clone()));
+        }
         let _ = writeln!(
             call,
             "let client = ctx.client()?;\nlet response = call_{handler}(&client, request).await.map_err(api_error)?;"
@@ -2915,6 +2987,19 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                             entry.what
                         )
                     };
+                }
+                if let Some((message, bytes, what)) = &payload_out {
+                    // The bytes leave the printed response either way.
+                    tail.push_str("let mut response = response;\n");
+                    let _ = writeln!(
+                        tail,
+                        "let payload = response.{message}.take().map(|p| p.{bytes}).unwrap_or_default();\n\
+                         if sink.is_stdout() {{\n\
+                             sink.write(&payload, {what:?}, \"\")?;\n\
+                             return Ok(streamed());\n\
+                         }}\n\
+                         sink.write(&payload, {what:?}, \"\")?;"
+                    );
                 }
                 if !byte_outs.is_empty() {
                     tail.push_str("let mut streamed_out = false;\n");
@@ -3288,6 +3373,69 @@ fn file_flag(
     })
 }
 
+/// The only `bytes` field of the message `field` holds, `None` when the
+/// message has other fields, or its one isn't a `bytes` field with
+/// implicit presence.
+fn only_bytes(field: &FieldDescriptor) -> Option<FieldDescriptor> {
+    let Kind::Message(message) = field.kind() else {
+        return None;
+    };
+    if field.is_list() || field.is_map() {
+        return None;
+    }
+    let mut fields = message.fields();
+    let (Some(inner), None) = (fields.next(), fields.next()) else {
+        return None;
+    };
+    (inner.kind() == Kind::Bytes
+        && !inner.is_list()
+        && !inner.is_map()
+        && !inner.supports_presence())
+    .then_some(inner)
+}
+
+/// The flag of a message field holding one `bytes` field (`commands.toml`'s
+/// `bytes_in`), which takes a path or `-` for standard input, and the
+/// expression of the message: the file's content, byte for byte, in the
+/// message's one field. The message's own flags aren't made.
+fn bytes_in_flag(
+    b: &mut Build,
+    field: &FieldDescriptor,
+    k: &Kind2,
+    required: bool,
+    entry: &BytesIn,
+    doc: &str,
+) -> Result<String, String> {
+    let (Kind2::Message(nested), Some(inner)) = (k, only_bytes(field)) else {
+        return Err(format!(
+            "commands.toml's bytes_in names {}, which isn't a message with one bytes field",
+            field.full_name()
+        ));
+    };
+    if !required {
+        return Err(format!(
+            "commands.toml's bytes_in names {}, which isn't required",
+            field.full_name()
+        ));
+    }
+    let fid = ident(&entry.flag.to_snake_case());
+    b.add_flag(Flag {
+        ident: fid.clone(),
+        long: entry.flag.clone(),
+        doc: format!("{doc}\n\n{}", read_from(true)),
+        ty: "String".to_owned(),
+        attrs: vec![
+            "value_name = \"PATH\"".to_owned(),
+            "required = true".to_owned(),
+        ],
+    })?;
+    Ok(format!(
+        "Some({} {{ {}: read_bytes_file(&args.{fid})? }})",
+        nested.rust,
+        ident(inner.name())
+    ))
+}
+
 /// What the help of a `--{field}-file` flag says of its value: a `bytes`
 /// field's or a string's.
 fn read_from(bytes: bool) -> &'static str {
@@ -3532,6 +3680,24 @@ fn value(
             } else {
                 expr
             }
+        }
+        // An optional resource name: its id or whole name, checked as a
+        // required one is, and unset when not given.
+        Kind2::Optional(inner) if matches!(**inner, Kind2::Reference(_)) => {
+            let Kind2::Reference(resource) = inner.as_ref() else {
+                unreachable!("matched a reference");
+            };
+            let mut attrs = vec![format!("value_name = {:?}", "NAME")];
+            required_attr(&mut attrs);
+            b.add_flag(Flag {
+                ident: fid.clone(),
+                long: long.clone(),
+                doc: format!("{}\n\nUnset when not given.", reference_doc(doc, resource)),
+                ty: "Option<String>".to_owned(),
+                attrs,
+            })?;
+            let call = reference_call(resource, &format!("--{long}"), "v");
+            format!("args.{fid}.as_deref().map(|v| {call}).transpose()?")
         }
         Kind2::Optional(inner) => {
             let (ty, attrs, expr) = optional_flag(inner, &fid);
@@ -3860,7 +4026,17 @@ fn update_field(
             }
         }
         Kind2::Optional(inner) => {
-            let (ty, attrs, expr) = optional_flag(inner, &fid);
+            let (ty, attrs, expr) = match inner.as_ref() {
+                Kind2::Reference(resource) => {
+                    let call = reference_call(resource, &format!("--{long}"), "v");
+                    (
+                        "Option<String>".to_owned(),
+                        vec![format!("value_name = {:?}", "NAME")],
+                        format!("args.{fid}.as_deref().map(|v| {call}).transpose()?"),
+                    )
+                }
+                inner => optional_flag(inner, &fid),
+            };
             let none = format!("no_{}", name.to_snake_case());
             let unset = if required {
                 String::new()

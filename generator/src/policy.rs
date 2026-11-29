@@ -56,6 +56,15 @@ pub struct Policy {
     /// String fields of a request a command reads from a file.
     #[serde(default)]
     pub from_file: Vec<FromFile>,
+    /// Message fields of a request, holding one `bytes` field, whose value a
+    /// command reads from a file or standard input.
+    #[serde(default)]
+    pub bytes_in: Vec<BytesIn>,
+    /// Message fields of a response, holding one `bytes` field, which a
+    /// command writes to standard output or a file, byte for byte, and
+    /// never prints.
+    #[serde(default)]
+    pub bytes_out: Vec<BytesOut>,
     /// Enum fields of a request whose flag offers some of the enum's values
     /// only.
     #[serde(default)]
@@ -268,6 +277,45 @@ pub struct ToFile {
     pub help: String,
 }
 
+/// A message field of a request holding one `bytes` field, such as a secret
+/// version's payload: the command takes the bytes from a file, or from
+/// standard input with `-`, never from an argument, where they would be in
+/// the shell's history and every process listing. The message's own flags
+/// are left out.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BytesIn {
+    pub service: String,
+    pub method: String,
+    /// The message field of the request, such as `payload`.
+    pub field: String,
+    /// The flag naming the file, without its dashes: `data-file`.
+    pub flag: String,
+    /// Why, for whoever reads the table.
+    #[allow(dead_code)]
+    pub why: String,
+}
+
+/// A message field of a response holding one `bytes` field, such as a secret
+/// version's payload: the command writes the bytes, byte for byte, to
+/// standard output, or to the file its flag names, and prints nothing of
+/// them besides.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BytesOut {
+    pub service: String,
+    pub method: String,
+    /// The message field of the response, such as `payload`.
+    pub field: String,
+    /// The flag naming the file, without its dashes: `out-file`.
+    pub flag: String,
+    /// What the bytes are, as standard error names them: `the payload`.
+    pub what: String,
+    /// Why, for whoever reads the table.
+    #[allow(dead_code)]
+    pub why: String,
+}
+
 /// An enum field of a request whose flag offers `values` only, because the
 /// others make no sense for the command, such as a key created `DELETED`.
 #[derive(Debug, Deserialize)]
@@ -442,6 +490,18 @@ impl Policy {
             .any(|f| f.service == service && f.method == method && f.field == field)
     }
 
+    pub fn bytes_in(&self, service: &str, method: &str, field: &str) -> Option<&BytesIn> {
+        self.bytes_in
+            .iter()
+            .find(|b| b.service == service && b.method == method && b.field == field)
+    }
+
+    pub fn bytes_out(&self, service: &str, method: &str) -> Option<&BytesOut> {
+        self.bytes_out
+            .iter()
+            .find(|b| b.service == service && b.method == method)
+    }
+
     pub fn project_flag(&self, service: &str, method: &str, field: &str) -> bool {
         self.project_flag
             .iter()
@@ -531,6 +591,10 @@ impl Policy {
             .from_file
             .iter()
             .map(|f| (f.service.as_str(), f.method.as_str(), f.field.as_str()));
+        let bytes_in = self
+            .bytes_in
+            .iter()
+            .map(|f| (f.service.as_str(), f.method.as_str(), f.field.as_str()));
         let enum_values = self
             .enum_values
             .iter()
@@ -564,6 +628,7 @@ impl Policy {
         no_command
             .chain(exclude)
             .chain(from_file)
+            .chain(bytes_in)
             .chain(enum_values)
             .chain(partial)
             .chain(shortcut)
@@ -622,6 +687,21 @@ mod tests {
             method = "AssumeServiceAccount"
             field = "token"
             why = "v"
+
+            [[bytes_in]]
+            service = "secretmanager"
+            method = "AddSecretVersion"
+            field = "payload"
+            flag = "data-file"
+            why = "p"
+
+            [[bytes_out]]
+            service = "secretmanager"
+            method = "AccessSecretVersion"
+            field = "payload"
+            flag = "out-file"
+            what = "the payload"
+            why = "q"
 
             [[enum_values]]
             service = "kms"
@@ -684,6 +764,21 @@ mod tests {
         assert!(policy
             .enum_values("kms", "CreateKey", "key.state")
             .is_none());
+        assert_eq!(
+            policy
+                .bytes_in("secretmanager", "AddSecretVersion", "payload")
+                .map(|b| b.flag.as_str()),
+            Some("data-file")
+        );
+        assert!(policy
+            .bytes_out("secretmanager", "AddSecretVersion")
+            .is_none());
+        assert_eq!(
+            policy
+                .bytes_out("secretmanager", "AccessSecretVersion")
+                .map(|b| b.what.as_str()),
+            Some("the payload")
+        );
         assert!(policy.read_from_file("sts", "AssumeServiceAccount", "token"));
         assert!(!policy.read_from_file("sts", "AssumeServiceAccount", "lifetime"));
         let shortcuts = policy.shortcuts("compute", "LaunchInstance", "launch_template_data");
@@ -698,7 +793,7 @@ mod tests {
             ["project", "service_account"]
         );
         assert!(policy.exclusive("iam", "CreateRoleBinding").is_empty());
-        assert_eq!(policy.entries().count(), 8);
+        assert_eq!(policy.entries().count(), 9);
         let defaults: Policy = toml::from_str(
             r#"
             [[project_flag]]
