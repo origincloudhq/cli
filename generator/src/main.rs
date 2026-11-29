@@ -758,10 +758,6 @@ mod tests {
                 "the map inners isn't map<string, string>",
             ),
             (
-                "optional string thing = 2 [(google.api.resource_reference).type = \"odd.origincloudapis.eu/Thing\"];",
-                "the optional field thing is a resource name",
-            ),
-            (
                 "repeated bool flags = 2;",
                 "the list flags is a list of bool",
             ),
@@ -802,6 +798,49 @@ mod tests {
             );
             assert!(err.contains(why), "{why}: {err}");
             assert!(err.contains("[[exclude]]"), "{err}");
+        }
+    }
+
+    /// An optional resource name, such as a secret's `kms_key`, is a flag
+    /// taking its id or whole name, checked as a required one is, and sent
+    /// only when given.
+    #[test]
+    fn an_optional_resource_name_is_an_optional_flag() {
+        let source = r#"
+            syntax = "proto3";
+            package origincloud.odd.v1;
+            import "google/api/annotations.proto";
+            import "google/api/resource.proto";
+            // Odd things.
+            service OddService {
+              // Makes one.
+              rpc MakeOdd(MakeOddRequest) returns (MakeOddRequest) {
+                option (google.api.http) = {post: "/v1/odds" body: "*"};
+              }
+            }
+            message Thing {
+              option (google.api.resource) = {
+                type: "odd.origincloudapis.eu/Thing"
+                pattern: "things/{thing}"
+              };
+              string name = 1;
+            }
+            message MakeOddRequest {
+              string label = 1;
+              optional string thing = 2 [(google.api.resource_reference).type = "odd.origincloudapis.eu/Thing"];
+            }
+        "#;
+        let odd = api("odd/v1/odd.proto", source);
+        let files = generated(&[odd.path()]).unwrap();
+        let code = file(&files, "odd.rs");
+        let flat: String = code.split_whitespace().collect();
+        for expected in [
+            "#[arg(long = \"thing\", value_name = \"NAME\")] pub thing: Option<String>,",
+            "thing: args.thing.as_deref().map(|v| reference(",
+            ".transpose()?",
+        ] {
+            let expected: String = expected.split_whitespace().collect();
+            assert!(flat.contains(&expected), "{expected}\n{code}");
         }
     }
 

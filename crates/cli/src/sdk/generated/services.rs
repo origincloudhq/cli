@@ -138,6 +138,18 @@ pub(crate) static SCRATCH: Group = Group {
     regional: true,
     service: scratch::service,
 };
+/// `origin secretmanager`.
+#[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
+pub mod secretmanager {
+    include!("secretmanager.rs");
+}
+/// What the runtime knows of `origin secretmanager`.
+pub(crate) static SECRETMANAGER: Group = Group {
+    name: "secretmanager",
+    endpoint_variable: "ORIGINCLOUD_SECRETMANAGER_ENDPOINT",
+    regional: true,
+    service: secretmanager::service,
+};
 /// `origin sts`.
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
 pub mod sts {
@@ -176,6 +188,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &OBSERVABILITY,
     &PVS,
     &RESOURCEMANAGER,
+    &SECRETMANAGER,
     &STS,
     &SUPPORT,
 ];
@@ -194,6 +207,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &PVS,
     &RESOURCEMANAGER,
     &SCRATCH,
+    &SECRETMANAGER,
     &STS,
     &SUPPORT,
 ];
@@ -268,6 +282,12 @@ pub enum ServiceCommands {
         long_about = "Firewalls: rules that guard the networks of a zone."
     )]
     Scratch(ScratchCli),
+    #[command(
+        name = "secretmanager",
+        about = "Secrets, their versions, and the access to a version's payload",
+        long_about = "Secrets, their versions, and the access to a version's payload."
+    )]
+    Secretmanager(SecretmanagerCli),
     #[command(
         name = "sts",
         about = "The security token service: it turns a token from an identity provider outside Origin Cloud, such as a CI job's OIDC token, into the access token of a `WORKLOAD` service account that trusts it through a federated credential",
@@ -447,6 +467,21 @@ pub struct ScratchCli {
     #[command(subcommand)]
     pub command: scratch::Commands,
 }
+/// `origin secretmanager`: its options, and the command.
+#[derive(clap::Args, Debug)]
+pub struct SecretmanagerCli {
+    /// Base URL to send the calls to, such as a test server's, instead of the service's own host: `https://secretmanager.origincloudapis.eu`, or `https://secretmanager.{region}.origincloudapis.eu` when the profile names a `region`. It must be `https://`, or `http://` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    #[arg(
+        long,
+        value_name = "URL",
+        env = "ORIGINCLOUD_SECRETMANAGER_ENDPOINT",
+        global = true,
+        help_heading = "Global options"
+    )]
+    pub endpoint: Option<String>,
+    #[command(subcommand)]
+    pub command: secretmanager::Commands,
+}
 /// `origin sts`: its options, and the command.
 #[derive(clap::Args, Debug)]
 pub struct StsCli {
@@ -527,6 +562,10 @@ pub async fn run(
         ServiceCommands::Scratch(cli) => {
             let ctx = Context::new(profile, &SCRATCH, cli.endpoint.as_deref())?;
             scratch::run(&ctx, cli.command).await
+        }
+        ServiceCommands::Secretmanager(cli) => {
+            let ctx = Context::new(profile, &SECRETMANAGER, cli.endpoint.as_deref())?;
+            secretmanager::run(&ctx, cli.command).await
         }
         ServiceCommands::Sts(cli) => {
             let ctx = Context::new(profile, &STS, cli.endpoint.as_deref())?;

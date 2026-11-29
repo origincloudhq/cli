@@ -26,6 +26,7 @@ origincloud-observability = { git = "https://github.com/origincloudhq/sdk-rust",
 origincloud-dns = { git = "https://github.com/origincloudhq/sdk-rust", rev = "89afe7e5ce8829625b497ac3694391b7c3853a83" }
 origincloud-sts = { git = "https://github.com/origincloudhq/sdk-rust", rev = "89afe7e5ce8829625b497ac3694391b7c3853a83" }
 origincloud-kms = { git = "https://github.com/origincloudhq/sdk-rust", rev = "89afe7e5ce8829625b497ac3694391b7c3853a83" }
+origincloud-secretmanager = { git = "https://github.com/origincloudhq/sdk-rust", rev = "89afe7e5ce8829625b497ac3694391b7c3853a83" }
 fake-server = { git = "https://github.com/origincloudhq/sdk-rust", rev = "89afe7e5ce8829625b497ac3694391b7c3853a83" }
 # The MCP tools `origin mcp serve` serves, at a commit built on the same SDK
 # commit as the lines above: the CLI hands them the SDK's `Client`, so both

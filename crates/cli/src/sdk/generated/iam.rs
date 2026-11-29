@@ -1276,6 +1276,8 @@ pub struct CreateRoleBindingArgs {
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
+    /// The API doesn't keep their order, and each must be unique.
+    ///
     /// Repeat for more.
     #[arg(long = "resource")]
     pub resource: Vec<String>,
@@ -1315,6 +1317,7 @@ async fn create_role_binding(
         }
         None => String::new(),
     };
+    unique(&args.resource, "--resource")?;
     let role_binding = ::origincloud_iam::v1beta1::RoleBinding {
         member: args.member.clone(),
         role,
@@ -1447,6 +1450,8 @@ pub struct UpdateRoleBindingArgs {
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
+    /// The API doesn't keep their order, and each must be unique.
+    ///
     /// Repeat for more. Replaces all of them, so give every one to keep; `--no-resources` removes them all. Left as they are when neither is given.
     #[arg(long = "resource")]
     pub resource: Vec<String>,
@@ -1490,6 +1495,7 @@ async fn update_role_binding(
     };
     let mut paths: Vec<String> = Vec::new();
     if args.no_resources || !args.resource.is_empty() {
+        unique(&args.resource, "--resource")?;
         role_binding.resources = args.resource.clone();
         paths.push("resources".to_owned());
     }
@@ -2275,3 +2281,5 @@ async fn call_activate_pending_role_bindings(
         .activate_pending_role_bindings(request)
         .await
 }
+#[allow(unused_imports)]
+use crate::sdk::runtime::unique;

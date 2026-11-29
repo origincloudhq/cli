@@ -5076,7 +5076,7 @@ async fn call_list_routes(
     group(
         clap::ArgGroup::new(
             "target"
-        ).multiple(false).args(["internet_gateway", "nat_gateway"])
+        ).required(true).multiple(false).args(["internet_gateway", "nat_gateway"])
     )
 )]
 pub struct CreateRouteArgs {
@@ -5097,7 +5097,7 @@ pub struct CreateRouteArgs {
     /// The full name of the internet gateway of the table's VPC to send the
     /// traffic to.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give at most one.
+    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
     ///
     /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/internetGateways/{internet_gateway}`; not a relative name or an id.
     #[arg(long = "internet-gateway", value_name = "NAME")]
@@ -5107,7 +5107,7 @@ pub struct CreateRouteArgs {
     /// translates IPv4 only. Named in the gateway's own zone; a name with
     /// another zone is refused with `INVALID_ARGUMENT`.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give at most one.
+    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
     ///
     /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/natGateways/{nat_gateway}`; not a relative name or an id.
     #[arg(long = "nat-gateway", value_name = "NAME")]
@@ -7129,6 +7129,8 @@ async fn call_list_security_group_rules(
     group(
         clap::ArgGroup::new(
             "peer"
+        ).required(
+            true
         ).multiple(false).args(["cidr_block", "peer_security_group", "same_group"])
     )
 )]
@@ -7164,21 +7166,21 @@ pub struct CreateSecurityGroupRuleArgs {
     /// The peer as an address range: where admitted traffic comes from, or
     /// where sent traffic goes to.
     ///
-    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give at most one.
+    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give exactly one.
     #[arg(long = "cidr-block")]
     pub cidr_block: Option<String>,
     /// The peer as another security group of the same VPC, by its full
     /// name: its members' addresses. The rule's own group is refused here
     /// with `INVALID_ARGUMENT`: it is `--same-group`.
     ///
-    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give at most one.
+    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give exactly one.
     ///
     /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`; not a relative name or an id.
     #[arg(long = "peer-security-group", value_name = "NAME")]
     pub peer_security_group: Option<String>,
     /// The peer as the rule's own group's members; only `true` is a peer.
     ///
-    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give at most one.
+    /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give exactly one.
     #[arg(long = "same-group", value_name = "true|false", action = clap::ArgAction::Set)]
     pub same_group: Option<bool>,
     /// What the rule is for.
