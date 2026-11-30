@@ -5565,7 +5565,9 @@ async fn call_list_routes(
     group(
         clap::ArgGroup::new(
             "target"
-        ).required(true).multiple(false).args(["internet_gateway", "nat_gateway"])
+        ).required(
+            true
+        ).multiple(false).args(["internet_gateway", "nat_gateway", "vpn_gateway"])
     )
 )]
 pub struct CreateRouteArgs {
@@ -5578,15 +5580,18 @@ pub struct CreateRouteArgs {
     /// The route table: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`, or its relative name, `projects/{project}/regions/{region}/routeTables/{route_table}`.
     #[arg(long = "route-table", value_name = "ROUTE_TABLE", required = true)]
     pub route_table: Option<String>,
-    /// The destination: the IPv4 default route, written with an all-zero
-    /// address and prefix length 0, or the IPv6 one, `::/0`. A route table
-    /// decides only where traffic to the internet goes.
+    /// The destination, a CIDR block. Which ones a route takes depends on its
+    /// target: to an internet gateway, the IPv4 default route, written with an
+    /// all-zero address and prefix length 0, or the IPv6 one, `::/0`; to a NAT
+    /// gateway, the IPv4 default route only; to a VPN gateway, any IPv4 block
+    /// but the default that doesn't overlap the VPC's own IPv4 range. Any other
+    /// is refused with `INVALID_ARGUMENT`.
     #[arg(long = "destination")]
     pub destination: String,
     /// The full name of the internet gateway of the table's VPC to send the
     /// traffic to.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
     ///
     /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/internetGateways/{internet_gateway}`; not a relative name or an id.
     #[arg(long = "internet-gateway", value_name = "NAME")]
@@ -5596,11 +5601,23 @@ pub struct CreateRouteArgs {
     /// translates IPv4 only. Named in the gateway's own zone; a name with
     /// another zone is refused with `INVALID_ARGUMENT`.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
     ///
     /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/natGateways/{nat_gateway}`; not a relative name or an id.
     #[arg(long = "nat-gateway", value_name = "NAME")]
     pub nat_gateway: Option<String>,
+    /// The full name of the VPN gateway of the table's VPC to send the
+    /// traffic to, for an IPv4 block that isn't the default and doesn't
+    /// overlap the VPC's own IPv4 range: the network behind the gateway's
+    /// tunnels. IPv6 destinations aren't taken yet. Named in the gateway's
+    /// own zone; a name with another zone is refused with
+    /// `INVALID_ARGUMENT`.
+    ///
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`; not a relative name or an id.
+    #[arg(long = "vpn-gateway", value_name = "NAME")]
+    pub vpn_gateway: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of adding the route again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -5655,6 +5672,18 @@ async fn create_route(
         .transpose()?
     {
         Some(::origincloud_network::v1beta1::route::Target::NatGateway(value))
+    } else if let Some(value) = args
+        .vpn_gateway
+        .as_deref()
+        .map(|v| reference(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "--vpn-gateway",
+            v,
+        ))
+        .transpose()?
+    {
+        Some(::origincloud_network::v1beta1::route::Target::VpnGateway(value))
     } else {
         None
     };
