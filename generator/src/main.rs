@@ -1372,10 +1372,13 @@ mod tests {
 
         let code = flat(&generated(&[dir.path()]).unwrap());
         for expected in [
-            r#"reference(&["projects/{project}/books/{book}", "books/{book}"], &["shelf"], "--book", args.book.as_str()"#,
+            r#"reference(&names, &["projects/{project}/books/{book}", "books/{book}"], &["shelf"], "--book", args.book.as_str()"#,
             "Its full name, `//shelf.origincloudapis.eu/projects/{project}/books/{book}` or \
              `//shelf.origincloudapis.eu/books/{book}`; not a relative name or an id.",
-            r#"reference(&["projects/{project}/shelves/{shelf}"], &["shelf"], "--shelf", v)"#,
+            r#"reference(&names, &["projects/{project}/shelves/{shelf}"], &["shelf"], "--shelf", v,"#,
+            // A resource of one pattern in the command's scope takes its id.
+            "Its id, completed from the profile's defaults, or its full name, \
+             `//shelf.origincloudapis.eu/projects/{project}/shelves/{shelf}`.",
         ] {
             assert!(
                 code.contains(&wanted(expected)),
@@ -1389,7 +1392,7 @@ mod tests {
         );
         let code = flat(&generated_with(&[dir.path()], &policy).unwrap());
         for expected in [
-            r#"reference(&["projects/{project}/shelves/{shelf}", "shelves/{shelf}"], &["shelf"], "--shelf", v"#,
+            r#"reference(&names, &["projects/{project}/shelves/{shelf}", "shelves/{shelf}"], &["shelf"], "--shelf", v"#,
             "Its full name, `//shelf.origincloudapis.eu/projects/{project}/shelves/{shelf}` or `//shelf.origincloudapis.eu/shelves/{shelf}`; not a relative name or an id.",
         ] {
             assert!(

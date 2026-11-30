@@ -339,7 +339,7 @@ pub struct CreateSnapshotArgs {
     pub zone: Option<String>,
     /// The full name of the volume copied, in the same project and zone.
     ///
-    /// Its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/volumes/{volume}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/volumes/{volume}`. A resource of another scope takes its full name.
     #[arg(long = "source-volume", value_name = "NAME")]
     pub source_volume: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -365,6 +365,7 @@ async fn create_snapshot(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let source_volume = reference(
+        &names,
         &["projects/{project}/zones/{zone}/volumes/{volume}"],
         &["pvs"],
         "--source-volume",
@@ -964,14 +965,14 @@ pub struct CreateVolumeArgs {
     /// `//pvs.origincloudapis.eu/storageClasses/{storage_class}`. The default
     /// class when left empty.
     ///
-    /// Its full name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`; not a relative name or an id.
+    /// Its id or its relative name, `storageClasses/{storage_class}`, or its full name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`.
     #[arg(long = "storage-class", value_name = "NAME")]
     pub storage_class: Option<String>,
     /// The full name of the snapshot the volume was created from, in the same
     /// project and zone; empty for an empty volume. The volume is at least the
     /// snapshot's size.
     ///
-    /// Its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/snapshots/{snapshot}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/snapshots/{snapshot}`. A resource of another scope takes its full name.
     #[arg(long = "source-snapshot", value_name = "NAME")]
     pub source_snapshot: Option<String>,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -999,6 +1000,7 @@ async fn create_volume(
     let storage_class = match args.storage_class.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["storageClasses/{storage_class}"],
                 &["pvs"],
                 "--storage-class",
@@ -1010,6 +1012,7 @@ async fn create_volume(
     let source_snapshot = match args.source_snapshot.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/zones/{zone}/snapshots/{snapshot}"],
                 &["pvs"],
                 "--source-snapshot",
@@ -1067,7 +1070,7 @@ pub struct ImportVolumeArgs {
     /// `//pvs.origincloudapis.eu/storageClasses/{storage_class}`. The default
     /// class when left empty.
     ///
-    /// Its full name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`; not a relative name or an id.
+    /// Its id or its relative name, `storageClasses/{storage_class}`, or its full name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`.
     #[arg(long = "storage-class", value_name = "NAME")]
     pub storage_class: Option<String>,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -1107,6 +1110,7 @@ async fn import_volume(
     let storage_class = match args.storage_class.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["storageClasses/{storage_class}"],
                 &["pvs"],
                 "--storage-class",

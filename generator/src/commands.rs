@@ -161,6 +161,16 @@ impl Resource {
         format!("&{:?}", self.patterns())
     }
 
+    /// Whether the runtime completes an id of the resource: one pattern, whose
+    /// parents are all of the command's scope.
+    fn completable(&self) -> bool {
+        let parts = variables(&self.pattern);
+        self.others.is_empty()
+            && parts[..parts.len().saturating_sub(1)]
+                .iter()
+                .all(|v| matches!(v.as_str(), "project" | "zone" | "region"))
+    }
+
     /// The services as the runtime takes them: `&["…"]`.
     fn services_arg(&self) -> String {
         format!("&{:?}", self.services)
@@ -1681,6 +1691,7 @@ pub(crate) fn rust_type_path(package: &str, full_name: &str) -> String {
 }
 
 /// One flag of a command.
+#[derive(Clone)]
 struct Flag {
     ident: String,
     long: String,
@@ -1889,8 +1900,57 @@ fn target_doc(comment: &str, resource: &Resource, leaf: &str) -> String {
     with_comment(comment, format!("{id}, or {}.", whole_forms(resource)))
 }
 
+/// Around the parents of a reference's pattern in its help, until the
+/// command's flags are known (`completed_with`).
+const SCOPE_OPEN: &str = "\u{2}";
+const SCOPE_CLOSE: &str = "\u{3}";
+
+/// `doc` with each of its scope markers, the parents of a reference's
+/// pattern, said as the command has them: "with `--project` and `--zone`",
+/// naming only the flags in `components`, the region by `--zone` when the
+/// command has no `--region`; "from the profile's defaults" when it has
+/// none of them.
+fn completed_with(doc: &str, components: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = doc;
+    while let Some((before, tail)) = rest.split_once(SCOPE_OPEN) {
+        let (parents, after) = tail.split_once(SCOPE_CLOSE).expect("a closed marker");
+        out.push_str(before);
+        let has = |v: &str| components.iter().any(|c| c == v);
+        let mut flags: Vec<String> = Vec::new();
+        for var in parents.split(',') {
+            let flag = match var {
+                "region" if !has("region") && has("zone") => "zone",
+                v if has(v) => v,
+                _ => continue,
+            };
+            let flag = format!("`--{}`", flag.to_kebab_case());
+            if !flags.contains(&flag) {
+                flags.push(flag);
+            }
+        }
+        if flags.is_empty() {
+            out.push_str("from the profile's defaults");
+        } else {
+            let last = flags.pop().expect("a flag");
+            let all = if flags.is_empty() {
+                last
+            } else {
+                format!("{} and {last}", flags.join(", "))
+            };
+            let _ = write!(out, "with {all}");
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The help of a flag referring to a resource of `resource`'s type: its full
-/// name, sent as given; never a relative name or an id.
+/// name, sent as given, and where the command can complete one: a catalog
+/// entry (no parent) takes its id or relative name, a resource whose
+/// parents are all of the command's scope its id, completed with
+/// `--project`, `--zone` and `--region`.
 fn reference_doc(comment: &str, resource: &Resource) -> String {
     if resource.services.len() > 1 {
         let hosts: Vec<String> = resource
@@ -1909,10 +1969,29 @@ fn reference_doc(comment: &str, resource: &Resource) -> String {
         );
     }
     let forms = full_forms(resource);
-    with_comment(
-        comment,
-        format!("Its full name, {forms}; not a relative name or an id."),
-    )
+    if !resource.others.is_empty() || !resource.completable() {
+        return with_comment(
+            comment,
+            format!("Its full name, {forms}; not a relative name or an id."),
+        );
+    }
+    let parents = variables(&resource.pattern);
+    let parents = &parents[..parents.len() - 1];
+    let how = if parents.is_empty() {
+        format!(
+            "Its id or its relative name, `{}`, or its full name, {forms}.",
+            resource.pattern
+        )
+    } else {
+        // Which of these the command has as flags is known when its flags
+        // are: `completed_with` puts them in.
+        format!(
+            "Its id, completed {SCOPE_OPEN}{}{SCOPE_CLOSE}, or its full name, {forms}. A resource \
+             of another scope takes its full name.",
+            parents.join(",")
+        )
+    };
+    with_comment(comment, how)
 }
 
 fn with_comment(comment: &str, how: String) -> String {
@@ -1928,7 +2007,7 @@ fn with_comment(comment: &str, how: String) -> String {
 /// an error. `reference(&[…], &["pvs"], "--volume", value)`.
 fn reference_call(resource: &Resource, source: &str, value: &str) -> String {
     format!(
-        "reference({}, {}, {source:?}, {value})",
+        "reference(&names, {}, {}, {source:?}, {value})",
         resource.patterns_arg(),
         resource.services_arg()
     )
@@ -3124,6 +3203,8 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 "    #[command(flatten)]\n    pub confirmation: confirm::Confirmation,\n",
             );
         } else {
+            let mut flag = flag.clone();
+            flag.doc = completed_with(&flag.doc, &b.components);
             flag.render(&mut code);
         }
     }
@@ -3154,7 +3235,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         })
         .collect();
     b.learn.splice(0..0, parent_parts);
-    let uses_names = !b.components.is_empty() || !b.learn.is_empty();
+    let uses_names = !b.components.is_empty()
+        || !b.learn.is_empty()
+        || b.prelude.iter().any(|p| p.contains("reference(&names"));
     if uses_names {
         let mutable = if b.learn.is_empty() { "" } else { "mut " };
         let _ = writeln!(

@@ -301,7 +301,7 @@ pub struct ListAuditLogEntriesArgs {
     /// `//resourcemanager.origincloudapis.eu/projects/{project}`. Every entry
     /// when empty.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: Option<String>,
     /// Only the entries of changes made by this member, by its full name, as
@@ -338,7 +338,13 @@ async fn list_audit_log_entries(
     let parent = names.name("organizations/{organization}")?;
     let project = match args.project.as_deref() {
         Some(v) => {
-            reference(&["projects/{project}"], &["resourcemanager"], "--project", v)?
+            reference(
+                &names,
+                &["projects/{project}"],
+                &["resourcemanager"],
+                "--project",
+                v,
+            )?
         }
         None => String::new(),
     };
@@ -1060,7 +1066,7 @@ pub struct ListRoleBindingsArgs {
     /// `//resourcemanager.origincloudapis.eu/projects/{project}`. Every
     /// binding, organization-wide or not, when empty.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: Option<String>,
     /// The most bindings to return; the server clamps it, and 0 means its
@@ -1110,13 +1116,20 @@ async fn list_role_bindings(
     let parent = names.name("organizations/{organization}")?;
     let project = match args.project.as_deref() {
         Some(v) => {
-            reference(&["projects/{project}"], &["resourcemanager"], "--project", v)?
+            reference(
+                &names,
+                &["projects/{project}"],
+                &["resourcemanager"],
+                "--project",
+                v,
+            )?
         }
         None => String::new(),
     };
     let service_account = match args.service_account.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["organizations/{organization}/serviceAccounts/{service_account}"],
                 &["iam"],
                 "--service-account",
@@ -1238,7 +1251,7 @@ pub struct CreateRoleBindingArgs {
     /// The full name of the role granted,
     /// `//iam.origincloudapis.eu/roles/{role}`.
     ///
-    /// Its full name, `//iam.origincloudapis.eu/roles/{role}`; not a relative name or an id.
+    /// Its id or its relative name, `roles/{role}`, or its full name, `//iam.origincloudapis.eu/roles/{role}`.
     #[arg(long = "role", value_name = "NAME")]
     pub role: String,
     /// The full name of the project the binding is limited to, one of the
@@ -1246,7 +1259,7 @@ pub struct CreateRoleBindingArgs {
     /// Empty for a binding on the whole organization, which covers every
     /// project in it, and for a binding on one service account.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: Option<String>,
     /// The full name of the service account the binding is limited to, one of
@@ -1299,16 +1312,29 @@ async fn create_role_binding(
             "organization",
         )?;
     let parent = names.name("organizations/{organization}")?;
-    let role = reference(&["roles/{role}"], &["iam"], "--role", args.role.as_str())?;
+    let role = reference(
+        &names,
+        &["roles/{role}"],
+        &["iam"],
+        "--role",
+        args.role.as_str(),
+    )?;
     let project = match args.project.as_deref() {
         Some(v) => {
-            reference(&["projects/{project}"], &["resourcemanager"], "--project", v)?
+            reference(
+                &names,
+                &["projects/{project}"],
+                &["resourcemanager"],
+                "--project",
+                v,
+            )?
         }
         None => String::new(),
     };
     let service_account = match args.service_account.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["organizations/{organization}/serviceAccounts/{service_account}"],
                 &["iam"],
                 "--service-account",
@@ -2213,7 +2239,7 @@ pub struct LookupUserArgs {
     /// where it needs `iam.role.assign`:
     /// `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`; not a relative name or an id.
+    /// Its id or its relative name, `organizations/{organization}`, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     #[arg(long = "organization", value_name = "NAME")]
     pub organization: String,
 }
@@ -2221,7 +2247,9 @@ async fn lookup_user(
     ctx: &Context<'_>,
     args: LookupUserArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let organization = reference(
+        &names,
         &["organizations/{organization}"],
         &["resourcemanager"],
         "--organization",

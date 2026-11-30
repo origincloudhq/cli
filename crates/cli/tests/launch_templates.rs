@@ -202,18 +202,34 @@ async fn launch_instance_launches_from_a_named_version_with_an_override() {
         assert_eq!(sent(requests.last().unwrap())["launchTemplate"], template);
     }
 
-    // A relative name or an id for the template, or for a reference in the
-    // override, is refused before anything is sent.
-    let before = server.requests().len();
-    let description = failure(&launch("web@2".to_owned(), format!("instance_type={TYPE}")).await);
+    // The template's id is completed with `--project`, its version kept; a
+    // relative name, or an id in a reference of the override, is refused
+    // before anything is sent.
+    success(&launch("web@2".to_owned(), format!("instance_type={TYPE}")).await);
+    let requests = server.requests();
+    assert_eq!(sent(requests.last().unwrap())["launchTemplate"], named);
+    let description = failure(
+        &launch(
+            "projects/p/launchTemplates/web@2".to_owned(),
+            format!("instance_type={TYPE}"),
+        )
+        .await,
+    );
     assert!(
-        description
-            .contains("--launch-template: \"web@2\" is an id; give the resource's full name"),
+        description.contains("is a relative name; give the resource's full name"),
         "{description}"
     );
-    let description =
-        failure(&launch(named, "instance_type=instanceTypes/gp1.core.4".to_owned()).await);
-    assert!(description.contains("is a relative name"), "{description}");
+    // A catalog entry takes its relative name or its id, and is sent as its
+    // full name.
+    for value in ["instanceTypes/gp1.core.4", "gp1.core.4"] {
+        success(&launch(named.clone(), format!("instance_type={value}")).await);
+        let requests = server.requests();
+        assert_eq!(
+            sent(requests.last().unwrap())["launchTemplateData"],
+            json!({"instanceType": BIGGER_TYPE})
+        );
+    }
+    let before = server.requests().len();
     let description =
         failure(&launch(format!("{TEMPLATE}@next"), format!("instance_type={TYPE}")).await);
     assert!(
