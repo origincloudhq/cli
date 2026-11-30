@@ -95,6 +95,36 @@ pub enum Commands {
     )]
     DeleteAclRule(DeleteAclRuleArgs),
     #[command(
+        name = "get-customer-gateway",
+        about = "Returns a customer gateway",
+        long_about = "Returns a customer gateway."
+    )]
+    GetCustomerGateway(GetCustomerGatewayArgs),
+    #[command(
+        name = "list-customer-gateways",
+        about = "Lists the customer gateways in a region, oldest first",
+        long_about = "Lists the customer gateways in a region, oldest first."
+    )]
+    ListCustomerGateways(ListCustomerGatewaysArgs),
+    #[command(
+        name = "create-customer-gateway",
+        about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both",
+        long_about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both. Refused with `INVALID_ARGUMENT` for an address in a private, shared, reserved or platform range, and for a key that isn't a WireGuard public key. The operation is done once the change is recorded."
+    )]
+    CreateCustomerGateway(CreateCustomerGatewayArgs),
+    #[command(
+        name = "update-customer-gateway",
+        about = "Changes a customer gateway's display name and tags",
+        long_about = "Changes a customer gateway's display name and tags. The operation is done once the change is recorded."
+    )]
+    UpdateCustomerGateway(UpdateCustomerGatewayArgs),
+    #[command(
+        name = "delete-customer-gateway",
+        about = "Deletes a customer gateway",
+        long_about = "Deletes a customer gateway. Refused with `FAILED_PRECONDITION` while a VPN connection names it. The operation is done once the change is recorded."
+    )]
+    DeleteCustomerGateway(DeleteCustomerGatewayArgs),
+    #[command(
         name = "get-floating-ip",
         about = "Returns a floating IP",
         long_about = "Returns a floating IP."
@@ -511,6 +541,36 @@ pub enum Commands {
     )]
     DeleteVpc(DeleteVpcArgs),
     #[command(
+        name = "get-vpn-gateway",
+        about = "Returns a VPN gateway",
+        long_about = "Returns a VPN gateway."
+    )]
+    GetVpnGateway(GetVpnGatewayArgs),
+    #[command(
+        name = "list-vpn-gateways",
+        about = "Lists the VPN gateways in a zone, oldest first",
+        long_about = "Lists the VPN gateways in a zone, oldest first."
+    )]
+    ListVpnGateways(ListVpnGatewaysArgs),
+    #[command(
+        name = "create-vpn-gateway",
+        about = "Creates a VPN gateway in a VPC that has none, holding a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN gateway holds",
+        long_about = "Creates a VPN gateway in a VPC that has none, holding a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN gateway holds. The operation is done once the change is recorded."
+    )]
+    CreateVpnGateway(CreateVpnGatewayArgs),
+    #[command(
+        name = "update-vpn-gateway",
+        about = "Changes a VPN gateway's tags",
+        long_about = "Changes a VPN gateway's tags. The operation is done once the change is recorded."
+    )]
+    UpdateVpnGateway(UpdateVpnGatewayArgs),
+    #[command(
+        name = "delete-vpn-gateway",
+        about = "Deletes a VPN gateway",
+        long_about = "Deletes a VPN gateway. Its floating IP stays allocated. Refused with `FAILED_PRECONDITION` while a VPN connection or a route names the gateway. The operation is done once the change is recorded."
+    )]
+    DeleteVpnGateway(DeleteVpnGatewayArgs),
+    #[command(
         name = "get-operation",
         about = "Returns an operation as it is now",
         long_about = "Returns an operation as it is now.\n\nThe operation is one an `origin network` command answered with, such as the one `--no-wait` prints."
@@ -542,6 +602,11 @@ pub async fn run(
         Commands::ListAclRules(args) => list_acl_rules(ctx, args).await,
         Commands::CreateAclRule(args) => create_acl_rule(ctx, args).await,
         Commands::DeleteAclRule(args) => delete_acl_rule(ctx, args).await,
+        Commands::GetCustomerGateway(args) => get_customer_gateway(ctx, args).await,
+        Commands::ListCustomerGateways(args) => list_customer_gateways(ctx, args).await,
+        Commands::CreateCustomerGateway(args) => create_customer_gateway(ctx, args).await,
+        Commands::UpdateCustomerGateway(args) => update_customer_gateway(ctx, args).await,
+        Commands::DeleteCustomerGateway(args) => delete_customer_gateway(ctx, args).await,
         Commands::GetFloatingIp(args) => get_floating_ip(ctx, args).await,
         Commands::ListFloatingIps(args) => list_floating_ips(ctx, args).await,
         Commands::CreateFloatingIp(args) => create_floating_ip(ctx, args).await,
@@ -658,6 +723,11 @@ pub async fn run(
         Commands::CreateVpc(args) => create_vpc(ctx, args).await,
         Commands::UpdateVpc(args) => update_vpc(ctx, args).await,
         Commands::DeleteVpc(args) => delete_vpc(ctx, args).await,
+        Commands::GetVpnGateway(args) => get_vpn_gateway(ctx, args).await,
+        Commands::ListVpnGateways(args) => list_vpn_gateways(ctx, args).await,
+        Commands::CreateVpnGateway(args) => create_vpn_gateway(ctx, args).await,
+        Commands::UpdateVpnGateway(args) => update_vpn_gateway(ctx, args).await,
+        Commands::DeleteVpnGateway(args) => delete_vpn_gateway(ctx, args).await,
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
     }
@@ -1859,6 +1929,425 @@ async fn call_delete_acl_rule(
 > {
     ::origincloud_network::v1beta1::AclRuleClient::new(client.sdk())
         .delete_acl_rule(request)
+        .await
+}
+/// The flags of `get-customer-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct GetCustomerGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The customer gateway to return.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`, or its relative name, `projects/{project}/regions/{region}/customerGateways/{customer_gateway}`.
+    #[arg(long = "customer-gateway", value_name = "CUSTOMER_GATEWAY")]
+    pub customer_gateway: String,
+}
+async fn get_customer_gateway(
+    ctx: &Context<'_>,
+    args: GetCustomerGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            Some(args.customer_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            args.customer_gateway.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetCustomerGatewayRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_customer_gateway(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.CustomerGateway")
+}
+async fn call_get_customer_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetCustomerGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::CustomerGateway,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::CustomerGatewayClient::new(client.sdk())
+        .get_customer_gateway(request)
+        .await
+}
+/// The flags of `list-customer-gateways`.
+#[derive(clap::Args, Debug)]
+pub struct ListCustomerGatewaysArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The most customer gateways to return; the server clamps it, and 0
+    /// means its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_customer_gateways(
+    ctx: &Context<'_>,
+    args: ListCustomerGatewaysArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let request = ::origincloud_network::v1beta1::ListCustomerGatewaysRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_customer_gateways(&client, request)
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "customerGateways",
+                item: Some("origincloud.network.v1beta1.CustomerGateway"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-customer-gateway"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_customer_gateways(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.customer_gateways);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListCustomerGatewaysResponse {
+            customer_gateways: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "customerGateways",
+            item: Some("origincloud.network.v1beta1.CustomerGateway"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-customer-gateway"),
+        },
+    )
+}
+async fn call_list_customer_gateways(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListCustomerGatewaysRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListCustomerGatewaysResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::CustomerGatewayClient::new(client.sdk())
+        .list_customer_gateways(request)
+        .await
+}
+/// The flags of `create-customer-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct CreateCustomerGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The device's public IPv4 address. Not an address of a private, shared,
+    /// loopback, link-local, multicast or reserved range, nor one the platform
+    /// gives out as floating IPs. An IPsec connection needs it. A WireGuard
+    /// connection doesn't: without it, the device has to start the tunnel and
+    /// keep it alive. At least one of `--ip-address` and `--wireguard-public-key`
+    /// is set.
+    #[arg(long = "ip-address")]
+    pub ip_address: Option<String>,
+    /// The device's WireGuard public key as WireGuard writes it: 32 bytes in
+    /// standard base64, 44 characters. A WireGuard connection needs it.
+    #[arg(long = "wireguard-public-key")]
+    pub wireguard_public_key: Option<String>,
+    /// A name of your choosing for the device, at most 63 characters.
+    #[arg(long = "display-name")]
+    pub display_name: Option<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second customer gateway. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_customer_gateway(
+    ctx: &Context<'_>,
+    args: CreateCustomerGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let customer_gateway = ::origincloud_network::v1beta1::CustomerGateway {
+        ip_address: args.ip_address.clone().unwrap_or_default(),
+        wireguard_public_key: args.wireguard_public_key.clone().unwrap_or_default(),
+        display_name: args.display_name.clone().unwrap_or_default(),
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateCustomerGatewayRequest {
+        parent,
+        customer_gateway: Some(customer_gateway),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_customer_gateway(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.CustomerGateway")
+}
+async fn call_create_customer_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateCustomerGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::CustomerGateway>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::CustomerGatewayClient::new(client.sdk())
+        .create_customer_gateway(request)
+        .await
+}
+/// The flags of `update-customer-gateway`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["display_name", "tag", "no_tags"])
+    )
+)]
+pub struct UpdateCustomerGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The customer gateway to change.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`, or its relative name, `projects/{project}/regions/{region}/customerGateways/{customer_gateway}`.
+    #[arg(long = "customer-gateway", value_name = "CUSTOMER_GATEWAY")]
+    pub customer_gateway: String,
+    /// A name of your choosing for the device, at most 63 characters.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "display-name")]
+    pub display_name: Option<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the customer gateway again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_customer_gateway(
+    ctx: &Context<'_>,
+    args: UpdateCustomerGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            Some(args.customer_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            args.customer_gateway.as_str(),
+        )?;
+    let mut customer_gateway = ::origincloud_network::v1beta1::CustomerGateway {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.display_name.clone() {
+        customer_gateway.display_name = value;
+        paths.push("display_name".to_owned());
+    }
+    if args.no_tags || !args.tag.is_empty() {
+        customer_gateway.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateCustomerGatewayRequest {
+        customer_gateway: Some(customer_gateway),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_customer_gateway(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.CustomerGateway")
+}
+async fn call_update_customer_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateCustomerGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::CustomerGateway>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::CustomerGatewayClient::new(client.sdk())
+        .update_customer_gateway(request)
+        .await
+}
+/// The flags of `delete-customer-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteCustomerGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The customer gateway to delete.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`, or its relative name, `projects/{project}/regions/{region}/customerGateways/{customer_gateway}`.
+    #[arg(long = "customer-gateway", value_name = "CUSTOMER_GATEWAY")]
+    pub customer_gateway: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_customer_gateway(
+    ctx: &Context<'_>,
+    args: DeleteCustomerGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            Some(args.customer_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+            &["network"],
+            "customer-gateway",
+            args.customer_gateway.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteCustomerGatewayRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "customer gateway",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_customer_gateway(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("customer gateway", &deleted_name))
+}
+async fn call_delete_customer_gateway(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteCustomerGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::CustomerGatewayClient::new(client.sdk())
+        .delete_customer_gateway(request)
         .await
 }
 /// The flags of `get-floating-ip`.
@@ -8263,6 +8752,434 @@ async fn call_delete_vpc(
 > {
     ::origincloud_network::v1beta1::VpcClient::new(client.sdk())
         .delete_vpc(request)
+        .await
+}
+/// The flags of `get-vpn-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct GetVpnGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN gateway to return.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`, or its relative name, `projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`.
+    #[arg(long = "vpn-gateway", value_name = "VPN_GATEWAY")]
+    pub vpn_gateway: String,
+}
+async fn get_vpn_gateway(
+    ctx: &Context<'_>,
+    args: GetVpnGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            Some(args.vpn_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            args.vpn_gateway.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetVpnGatewayRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_vpn_gateway(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.VpnGateway")
+}
+async fn call_get_vpn_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetVpnGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::VpnGateway,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnGatewayClient::new(client.sdk())
+        .get_vpn_gateway(request)
+        .await
+}
+/// The flags of `list-vpn-gateways`.
+#[derive(clap::Args, Debug)]
+pub struct ListVpnGatewaysArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone to list, such as `eu-central1-az1`. Without it, every zone that offers the service is listed, in catalog order; the profile's `default-zone` isn't used for lists.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The most VPN gateways to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_vpn_gateways(
+    ctx: &Context<'_>,
+    args: ListVpnGatewaysArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let request = ::origincloud_network::v1beta1::ListVpnGatewaysRequest {
+        parent: String::new(),
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let paging = args.page_size.is_some() || args.page_token.is_some();
+    let parents: Vec<String> = match args.zone.as_deref() {
+        Some(_) => vec![names.name("projects/{project}/zones/{zone}") ?],
+        None => {
+            if paging {
+                anyhow::bail!(
+                    "--page-size and --page-token list one page of one zone: they need --zone"
+                );
+            }
+            names.check_without("projects/{project}/zones/{zone}", "zone")?;
+            let mut parents = Vec::new();
+            for zone in zones(ctx, "network").await? {
+                parents
+                    .push(
+                        names
+                            .with_part("zone", &zone)
+                            .name("projects/{project}/zones/{zone}")?,
+                    );
+            }
+            parents
+        }
+    };
+    if paging {
+        let mut request = request;
+        request.parent = parents.into_iter().next().unwrap_or_default();
+        let listed = vec![request.parent.clone()];
+        let page = call_list_vpn_gateways(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "vpnGateways",
+                item: Some("origincloud.network.v1beta1.VpnGateway"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-vpn-gateway"),
+            },
+        );
+    }
+    let mut items = Vec::new();
+    for parent in &parents {
+        let mut request = request.clone();
+        request.parent = parent.clone();
+        loop {
+            let page = call_list_vpn_gateways(&client, request.clone())
+                .await
+                .map_err(api_error)?;
+            items.extend(page.vpn_gateways);
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            request.page_token = page.next_page_token;
+        }
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListVpnGatewaysResponse {
+            vpn_gateways: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "vpnGateways",
+            item: Some("origincloud.network.v1beta1.VpnGateway"),
+            columns: &[],
+            parents,
+            create: Some("origin network create-vpn-gateway"),
+        },
+    )
+}
+async fn call_list_vpn_gateways(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListVpnGatewaysRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListVpnGatewaysResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnGatewayClient::new(client.sdk())
+        .list_vpn_gateways(request)
+        .await
+}
+/// The flags of `create-vpn-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct CreateVpnGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The full name of the VPC the gateway serves, of the same project, in
+    /// the zone's region. A VPC has at most one VPN gateway.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    #[arg(long = "vpc", value_name = "NAME")]
+    pub vpc: String,
+    /// The full name of the floating IP the tunnels use as the gateway's
+    /// public address, of the same project and zone. While the gateway holds
+    /// it, the floating IP can be neither associated with a network interface
+    /// nor deleted. It stays allocated when the gateway is deleted.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`; not a relative name or an id.
+    #[arg(long = "floating-ip", value_name = "NAME")]
+    pub floating_ip: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second VPN gateway. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_vpn_gateway(
+    ctx: &Context<'_>,
+    args: CreateVpnGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/zones/{zone}")?;
+    let vpc = reference(
+        &["projects/{project}/regions/{region}/vpcs/{vpc}"],
+        &["network"],
+        "--vpc",
+        args.vpc.as_str(),
+    )?;
+    let floating_ip = reference(
+        &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
+        &["network"],
+        "--floating-ip",
+        args.floating_ip.as_str(),
+    )?;
+    let vpn_gateway = ::origincloud_network::v1beta1::VpnGateway {
+        vpc,
+        floating_ip,
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateVpnGatewayRequest {
+        parent,
+        vpn_gateway: Some(vpn_gateway),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_vpn_gateway(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnGateway")
+}
+async fn call_create_vpn_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateVpnGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnGateway>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnGatewayClient::new(client.sdk())
+        .create_vpn_gateway(request)
+        .await
+}
+/// The flags of `update-vpn-gateway`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["tag", "no_tags"])
+    )
+)]
+pub struct UpdateVpnGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The vpn gateway to change.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`, or its relative name, `projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`.
+    #[arg(long = "vpn-gateway", value_name = "VPN_GATEWAY")]
+    pub vpn_gateway: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the VPN gateway again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_vpn_gateway(
+    ctx: &Context<'_>,
+    args: UpdateVpnGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            Some(args.vpn_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            args.vpn_gateway.as_str(),
+        )?;
+    let mut vpn_gateway = ::origincloud_network::v1beta1::VpnGateway {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if args.no_tags || !args.tag.is_empty() {
+        vpn_gateway.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateVpnGatewayRequest {
+        vpn_gateway: Some(vpn_gateway),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_vpn_gateway(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnGateway")
+}
+async fn call_update_vpn_gateway(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateVpnGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnGateway>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnGatewayClient::new(client.sdk())
+        .update_vpn_gateway(request)
+        .await
+}
+/// The flags of `delete-vpn-gateway`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteVpnGatewayArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN gateway to delete.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`, or its relative name, `projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`.
+    #[arg(long = "vpn-gateway", value_name = "VPN_GATEWAY")]
+    pub vpn_gateway: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_vpn_gateway(
+    ctx: &Context<'_>,
+    args: DeleteVpnGatewayArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            Some(args.vpn_gateway.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "vpn-gateway",
+            args.vpn_gateway.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteVpnGatewayRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "vpn gateway",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_vpn_gateway(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("vpn gateway", &deleted_name))
+}
+async fn call_delete_vpn_gateway(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteVpnGatewayRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnGatewayClient::new(client.sdk())
+        .delete_vpn_gateway(request)
         .await
 }
 /// The flags of `get-operation`.
