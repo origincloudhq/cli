@@ -9047,7 +9047,9 @@ pub struct CreateVpnConnectionArgs {
     /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
     /// IPv4 range, another prefix of the list, or a prefix of another
     /// connection of the same VPN gateway, and may not be the default route
-    /// (an all-zero address with prefix length 0).
+    /// (an all-zero address with prefix length 0) or either half of it (the
+    /// lower or the upper half of the IPv4 space, prefix length 1), which the
+    /// VPC's internet routing holds.
     ///
     /// Repeat for more.
     #[arg(long = "remote-prefix", required = true)]
@@ -9167,7 +9169,9 @@ pub struct UpdateVpnConnectionArgs {
     /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
     /// IPv4 range, another prefix of the list, or a prefix of another
     /// connection of the same VPN gateway, and may not be the default route
-    /// (an all-zero address with prefix length 0).
+    /// (an all-zero address with prefix length 0) or either half of it (the
+    /// lower or the upper half of the IPv4 space, prefix length 1), which the
+    /// VPC's internet routing holds.
     ///
     /// Repeat for more. Replaces all of them, so give every one to keep; left as they are when not given.
     #[arg(long = "remote-prefix")]
