@@ -208,7 +208,6 @@ async fn launch_instance_launches_from_a_named_version_with_an_override() {
     success(&launch("web@2".to_owned(), format!("instance_type={TYPE}")).await);
     let requests = server.requests();
     assert_eq!(sent(requests.last().unwrap())["launchTemplate"], named);
-    let before = server.requests().len();
     let description = failure(
         &launch(
             "projects/p/launchTemplates/web@2".to_owned(),
