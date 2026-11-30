@@ -555,7 +555,7 @@ pub enum Commands {
     #[command(
         name = "create-vpn-connection",
         about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region",
-        long_about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region. Refused with `INVALID_ARGUMENT` when the customer gateway doesn't suit the type, and for remote prefixes that aren't allowed. The operation is done once the change is recorded."
+        long_about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region. Refused with `INVALID_ARGUMENT` when the customer gateway doesn't suit the type, and for remote prefixes that aren't allowed. The operation is done once the change is recorded. The platform generates the connection's preshared key, and for `WIREGUARD` the gateway side's key pair; this response's `preSharedKey` is the only place the preshared key is ever shown."
     )]
     CreateVpnConnection(CreateVpnConnectionArgs),
     #[command(
@@ -564,6 +564,12 @@ pub enum Commands {
         long_about = "Changes a VPN connection's remote prefixes, IPsec profile and tags. The operation is done once the change is recorded."
     )]
     UpdateVpnConnection(UpdateVpnConnectionArgs),
+    #[command(
+        name = "rotate-vpn-connection-key",
+        about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too",
+        long_about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too. The response's `preSharedKey` is the only place the new key is ever shown; a caller that loses it rotates again. The previous key stops working once the operation is done. Needs `network.vpn_connection.rotate_key` on the connection."
+    )]
+    RotateVpnConnectionKey(RotateVpnConnectionKeyArgs),
     #[command(
         name = "delete-vpn-connection",
         about = "Deletes a VPN connection",
@@ -757,6 +763,9 @@ pub async fn run(
         Commands::ListVpnConnections(args) => list_vpn_connections(ctx, args).await,
         Commands::CreateVpnConnection(args) => create_vpn_connection(ctx, args).await,
         Commands::UpdateVpnConnection(args) => update_vpn_connection(ctx, args).await,
+        Commands::RotateVpnConnectionKey(args) => {
+            rotate_vpn_connection_key(ctx, args).await
+        }
         Commands::DeleteVpnConnection(args) => delete_vpn_connection(ctx, args).await,
         Commands::GetVpnGateway(args) => get_vpn_gateway(ctx, args).await,
         Commands::ListVpnGateways(args) => list_vpn_gateways(ctx, args).await,
@@ -9054,7 +9063,8 @@ pub struct CreateVpnConnectionArgs {
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
     /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of creating a second VPN connection. One is generated when not given.
+    /// operation, without the preshared key, instead of creating a second VPN
+    /// connection. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
@@ -9253,6 +9263,75 @@ async fn call_update_vpn_connection(
 > {
     ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
         .update_vpn_connection(request)
+        .await
+}
+/// The flags of `rotate-vpn-connection-key`.
+#[derive(clap::Args, Debug)]
+pub struct RotateVpnConnectionKeyArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN connection whose key to rotate.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`, or its relative name, `projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`.
+    #[arg(long = "vpn-connection", value_name = "VPN_CONNECTION")]
+    pub vpn_connection: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation, without the key, instead of rotating it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn rotate_vpn_connection_key(
+    ctx: &Context<'_>,
+    args: RotateVpnConnectionKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            Some(args.vpn_connection.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            args.vpn_connection.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::RotateVpnConnectionKeyRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_rotate_vpn_connection_key(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnConnection")
+}
+async fn call_rotate_vpn_connection_key(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::RotateVpnConnectionKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnConnection>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .rotate_vpn_connection_key(request)
         .await
 }
 /// The flags of `delete-vpn-connection`.
