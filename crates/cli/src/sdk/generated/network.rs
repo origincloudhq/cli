@@ -541,6 +541,36 @@ pub enum Commands {
     )]
     DeleteVpc(DeleteVpcArgs),
     #[command(
+        name = "get-vpn-connection",
+        about = "Returns a VPN connection",
+        long_about = "Returns a VPN connection."
+    )]
+    GetVpnConnection(GetVpnConnectionArgs),
+    #[command(
+        name = "list-vpn-connections",
+        about = "Lists the VPN connections in a zone, oldest first",
+        long_about = "Lists the VPN connections in a zone, oldest first."
+    )]
+    ListVpnConnections(ListVpnConnectionsArgs),
+    #[command(
+        name = "create-vpn-connection",
+        about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region",
+        long_about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region. Refused with `INVALID_ARGUMENT` when the customer gateway doesn't suit the type, and for remote prefixes that aren't allowed. The operation is done once the change is recorded."
+    )]
+    CreateVpnConnection(CreateVpnConnectionArgs),
+    #[command(
+        name = "update-vpn-connection",
+        about = "Changes a VPN connection's remote prefixes, IPsec profile and tags",
+        long_about = "Changes a VPN connection's remote prefixes, IPsec profile and tags. The operation is done once the change is recorded."
+    )]
+    UpdateVpnConnection(UpdateVpnConnectionArgs),
+    #[command(
+        name = "delete-vpn-connection",
+        about = "Deletes a VPN connection",
+        long_about = "Deletes a VPN connection. Routes to its VPN gateway stay. The operation is done once the change is recorded."
+    )]
+    DeleteVpnConnection(DeleteVpnConnectionArgs),
+    #[command(
         name = "get-vpn-gateway",
         about = "Returns a VPN gateway",
         long_about = "Returns a VPN gateway."
@@ -723,6 +753,11 @@ pub async fn run(
         Commands::CreateVpc(args) => create_vpc(ctx, args).await,
         Commands::UpdateVpc(args) => update_vpc(ctx, args).await,
         Commands::DeleteVpc(args) => delete_vpc(ctx, args).await,
+        Commands::GetVpnConnection(args) => get_vpn_connection(ctx, args).await,
+        Commands::ListVpnConnections(args) => list_vpn_connections(ctx, args).await,
+        Commands::CreateVpnConnection(args) => create_vpn_connection(ctx, args).await,
+        Commands::UpdateVpnConnection(args) => update_vpn_connection(ctx, args).await,
+        Commands::DeleteVpnConnection(args) => delete_vpn_connection(ctx, args).await,
         Commands::GetVpnGateway(args) => get_vpn_gateway(ctx, args).await,
         Commands::ListVpnGateways(args) => list_vpn_gateways(ctx, args).await,
         Commands::CreateVpnGateway(args) => create_vpn_gateway(ctx, args).await,
@@ -5576,7 +5611,9 @@ async fn call_list_routes(
     group(
         clap::ArgGroup::new(
             "target"
-        ).required(true).multiple(false).args(["internet_gateway", "nat_gateway"])
+        ).required(
+            true
+        ).multiple(false).args(["internet_gateway", "nat_gateway", "vpn_gateway"])
     )
 )]
 pub struct CreateRouteArgs {
@@ -5589,15 +5626,18 @@ pub struct CreateRouteArgs {
     /// The route table: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`, or its relative name, `projects/{project}/regions/{region}/routeTables/{route_table}`.
     #[arg(long = "route-table", value_name = "ROUTE_TABLE", required = true)]
     pub route_table: Option<String>,
-    /// The destination: the IPv4 default route, written with an all-zero
-    /// address and prefix length 0, or the IPv6 one, `::/0`. A route table
-    /// decides only where traffic to the internet goes.
+    /// The destination, a CIDR block. Which ones a route takes depends on its
+    /// target: to an internet gateway, the IPv4 default route, written with an
+    /// all-zero address and prefix length 0, or the IPv6 one, `::/0`; to a NAT
+    /// gateway, the IPv4 default route only; to a VPN gateway, any IPv4 block
+    /// but the default that doesn't overlap the VPC's own IPv4 range. Any other
+    /// is refused with `INVALID_ARGUMENT`.
     #[arg(long = "destination")]
     pub destination: String,
     /// The full name of the internet gateway of the table's VPC to send the
     /// traffic to.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
     ///
     /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/internetGateways/{internet_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "internet-gateway", value_name = "NAME")]
@@ -5607,11 +5647,23 @@ pub struct CreateRouteArgs {
     /// translates IPv4 only. Named in the gateway's own zone; a name with
     /// another zone is refused with `INVALID_ARGUMENT`.
     ///
-    /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
     ///
     /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/natGateways/{nat_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "nat-gateway", value_name = "NAME")]
     pub nat_gateway: Option<String>,
+    /// The full name of the VPN gateway of the table's VPC to send the
+    /// traffic to, for an IPv4 block that isn't the default and doesn't
+    /// overlap the VPC's own IPv4 range: the network behind the gateway's
+    /// tunnels. IPv6 destinations aren't taken yet. Named in the gateway's
+    /// own zone; a name with another zone is refused with
+    /// `INVALID_ARGUMENT`.
+    ///
+    /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`; not a relative name or an id.
+    #[arg(long = "vpn-gateway", value_name = "NAME")]
+    pub vpn_gateway: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of adding the route again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -5668,6 +5720,18 @@ async fn create_route(
         .transpose()?
     {
         Some(::origincloud_network::v1beta1::route::Target::NatGateway(value))
+    } else if let Some(value) = args
+        .vpn_gateway
+        .as_deref()
+        .map(|v| reference(
+            &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+            &["network"],
+            "--vpn-gateway",
+            v,
+        ))
+        .transpose()?
+    {
+        Some(::origincloud_network::v1beta1::route::Target::VpnGateway(value))
     } else {
         None
     };
@@ -8774,6 +8838,499 @@ async fn call_delete_vpc(
 > {
     ::origincloud_network::v1beta1::VpcClient::new(client.sdk())
         .delete_vpc(request)
+        .await
+}
+/// The flags of `get-vpn-connection`.
+#[derive(clap::Args, Debug)]
+pub struct GetVpnConnectionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN connection to return.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`, or its relative name, `projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`.
+    #[arg(long = "vpn-connection", value_name = "VPN_CONNECTION")]
+    pub vpn_connection: String,
+}
+async fn get_vpn_connection(
+    ctx: &Context<'_>,
+    args: GetVpnConnectionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            Some(args.vpn_connection.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            args.vpn_connection.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetVpnConnectionRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_vpn_connection(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.VpnConnection")
+}
+async fn call_get_vpn_connection(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetVpnConnectionRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::VpnConnection,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .get_vpn_connection(request)
+        .await
+}
+/// The flags of `list-vpn-connections`.
+#[derive(clap::Args, Debug)]
+pub struct ListVpnConnectionsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone to list, such as `eu-central1-az1`. Without it, every zone that offers the service is listed, in catalog order; the profile's `default-zone` isn't used for lists.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The most VPN connections to return; the server clamps it, and 0 means
+    /// its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_vpn_connections(
+    ctx: &Context<'_>,
+    args: ListVpnConnectionsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let request = ::origincloud_network::v1beta1::ListVpnConnectionsRequest {
+        parent: String::new(),
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let paging = args.page_size.is_some() || args.page_token.is_some();
+    let parents: Vec<String> = match args.zone.as_deref() {
+        Some(_) => vec![names.name("projects/{project}/zones/{zone}") ?],
+        None => {
+            if paging {
+                anyhow::bail!(
+                    "--page-size and --page-token list one page of one zone: they need --zone"
+                );
+            }
+            names.check_without("projects/{project}/zones/{zone}", "zone")?;
+            let mut parents = Vec::new();
+            for zone in zones(ctx, "network").await? {
+                parents
+                    .push(
+                        names
+                            .with_part("zone", &zone)
+                            .name("projects/{project}/zones/{zone}")?,
+                    );
+            }
+            parents
+        }
+    };
+    if paging {
+        let mut request = request;
+        request.parent = parents.into_iter().next().unwrap_or_default();
+        let listed = vec![request.parent.clone()];
+        let page = call_list_vpn_connections(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "vpnConnections",
+                item: Some("origincloud.network.v1beta1.VpnConnection"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-vpn-connection"),
+            },
+        );
+    }
+    let mut items = Vec::new();
+    for parent in &parents {
+        let mut request = request.clone();
+        request.parent = parent.clone();
+        loop {
+            let page = call_list_vpn_connections(&client, request.clone())
+                .await
+                .map_err(api_error)?;
+            items.extend(page.vpn_connections);
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            request.page_token = page.next_page_token;
+        }
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListVpnConnectionsResponse {
+            vpn_connections: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "vpnConnections",
+            item: Some("origincloud.network.v1beta1.VpnConnection"),
+            columns: &[],
+            parents,
+            create: Some("origin network create-vpn-connection"),
+        },
+    )
+}
+async fn call_list_vpn_connections(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListVpnConnectionsRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListVpnConnectionsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .list_vpn_connections(request)
+        .await
+}
+/// The flags of `create-vpn-connection`.
+#[derive(clap::Args, Debug)]
+pub struct CreateVpnConnectionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The full name of the VPN gateway the tunnel ends at on the VPC's side,
+    /// in the connection's zone and project.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`; not a relative name or an id.
+    #[arg(long = "vpn-gateway", value_name = "NAME")]
+    pub vpn_gateway: String,
+    /// The full name of the customer gateway the tunnel ends at on your side,
+    /// of the same project, in the zone's region. While a connection names it,
+    /// the customer gateway can't be deleted.
+    ///
+    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`; not a relative name or an id.
+    #[arg(long = "customer-gateway", value_name = "NAME")]
+    pub customer_gateway: String,
+    /// The tunnel's technology.
+    #[arg(long = "type", value_parser = ["IPSEC", "WIREGUARD"])]
+    pub r#type: String,
+    /// The prefixes behind the far end that the tunnel carries traffic to, 1
+    /// to 20, each in CIDR notation with no bits set past its length, such as
+    /// `198.51.100.0/24`. Only IPv4 prefixes are supported so far: an IPv6 prefix
+    /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
+    /// IPv4 range, another prefix of the list, or a prefix of another
+    /// connection of the same VPN gateway, and may not be the default route
+    /// (an all-zero address with prefix length 0).
+    ///
+    /// Repeat for more.
+    #[arg(long = "remote-prefix", required = true)]
+    pub remote_prefix: Vec<String>,
+    /// The IPsec algorithms of an `IPSEC` connection; `MODERN` when not set.
+    /// Refused on a `WIREGUARD` connection.
+    #[arg(long = "ipsec-profile", value_parser = ["MODERN", "COMPATIBLE"])]
+    pub ipsec_profile: Option<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second VPN connection. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_vpn_connection(
+    ctx: &Context<'_>,
+    args: CreateVpnConnectionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/zones/{zone}")?;
+    let vpn_gateway = reference(
+        &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
+        &["network"],
+        "--vpn-gateway",
+        args.vpn_gateway.as_str(),
+    )?;
+    let customer_gateway = reference(
+        &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
+        &["network"],
+        "--customer-gateway",
+        args.customer_gateway.as_str(),
+    )?;
+    let vpn_connection = ::origincloud_network::v1beta1::VpnConnection {
+        vpn_gateway,
+        customer_gateway,
+        r#type: ::origincloud_network::v1beta1::vpn_connection::Type::from_str_name(
+                &args.r#type,
+            )
+            .map_or(0, |v| v as i32),
+        remote_prefixes: args.remote_prefix.clone(),
+        ipsec_profile: args
+            .ipsec_profile
+            .as_deref()
+            .and_then(
+                ::origincloud_network::v1beta1::vpn_connection::IpsecProfile::from_str_name,
+            )
+            .map_or(0, |v| v as i32),
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateVpnConnectionRequest {
+        parent,
+        vpn_connection: Some(vpn_connection),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_vpn_connection(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnConnection")
+}
+async fn call_create_vpn_connection(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateVpnConnectionRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnConnection>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .create_vpn_connection(request)
+        .await
+}
+/// The flags of `update-vpn-connection`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(
+            true
+        ).multiple(true).args(["remote_prefix", "ipsec_profile", "tag", "no_tags"])
+    )
+)]
+pub struct UpdateVpnConnectionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The vpn connection to change.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`, or its relative name, `projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`.
+    #[arg(long = "vpn-connection", value_name = "VPN_CONNECTION")]
+    pub vpn_connection: String,
+    /// The prefixes behind the far end that the tunnel carries traffic to, 1
+    /// to 20, each in CIDR notation with no bits set past its length, such as
+    /// `198.51.100.0/24`. Only IPv4 prefixes are supported so far: an IPv6 prefix
+    /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
+    /// IPv4 range, another prefix of the list, or a prefix of another
+    /// connection of the same VPN gateway, and may not be the default route
+    /// (an all-zero address with prefix length 0).
+    ///
+    /// Repeat for more. Replaces all of them, so give every one to keep; left as they are when not given.
+    #[arg(long = "remote-prefix")]
+    pub remote_prefix: Vec<String>,
+    /// The IPsec algorithms of an `IPSEC` connection; `MODERN` when not set.
+    /// Refused on a `WIREGUARD` connection.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "ipsec-profile", value_parser = ["MODERN", "COMPATIBLE"])]
+    pub ipsec_profile: Option<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the VPN connection again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_vpn_connection(
+    ctx: &Context<'_>,
+    args: UpdateVpnConnectionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            Some(args.vpn_connection.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            args.vpn_connection.as_str(),
+        )?;
+    let mut vpn_connection = ::origincloud_network::v1beta1::VpnConnection {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if !args.remote_prefix.is_empty() {
+        vpn_connection.remote_prefixes = args.remote_prefix.clone();
+        paths.push("remote_prefixes".to_owned());
+    }
+    if let Some(value) = args.ipsec_profile.as_deref() {
+        vpn_connection.ipsec_profile = ::origincloud_network::v1beta1::vpn_connection::IpsecProfile::from_str_name(
+                value,
+            )
+            .map_or(0, |v| v as i32);
+        paths.push("ipsec_profile".to_owned());
+    }
+    if args.no_tags || !args.tag.is_empty() {
+        vpn_connection.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateVpnConnectionRequest {
+        vpn_connection: Some(vpn_connection),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_vpn_connection(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnConnection")
+}
+async fn call_update_vpn_connection(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateVpnConnectionRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnConnection>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .update_vpn_connection(request)
+        .await
+}
+/// The flags of `delete-vpn-connection`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteVpnConnectionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN connection to delete.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`, or its relative name, `projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`.
+    #[arg(long = "vpn-connection", value_name = "VPN_CONNECTION")]
+    pub vpn_connection: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_vpn_connection(
+    ctx: &Context<'_>,
+    args: DeleteVpnConnectionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            Some(args.vpn_connection.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            args.vpn_connection.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteVpnConnectionRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "vpn connection",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_vpn_connection(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("vpn connection", &deleted_name))
+}
+async fn call_delete_vpn_connection(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteVpnConnectionRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .delete_vpn_connection(request)
         .await
 }
 /// The flags of `get-vpn-gateway`.
