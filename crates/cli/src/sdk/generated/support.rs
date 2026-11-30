@@ -249,7 +249,7 @@ pub struct CreateCaseArgs {
     /// organization's: `//resourcemanager.origincloudapis.eu/projects/{project}`.
     /// Empty for a case about the organization as a whole.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: Option<String>,
     /// A one-line summary. Not empty.
@@ -282,7 +282,13 @@ async fn create_case(
     let parent = names.name("organizations/{organization}")?;
     let project = match args.project.as_deref() {
         Some(v) => {
-            reference(&["projects/{project}"], &["resourcemanager"], "--project", v)?
+            reference(
+                &names,
+                &["projects/{project}"],
+                &["resourcemanager"],
+                "--project",
+                v,
+            )?
         }
         None => String::new(),
     };

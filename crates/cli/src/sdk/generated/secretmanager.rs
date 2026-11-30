@@ -303,7 +303,7 @@ pub struct CreateSecretArgs {
     /// AccessSecretVersion are refused with `CONFLICT` naming it; once it is
     /// enabled again, they succeed again.
     ///
-    /// Its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}`. A resource of another scope takes its full name.
     ///
     /// Unset when not given.
     #[arg(long = "kms-key", value_name = "NAME")]
@@ -334,6 +334,7 @@ async fn create_secret(
             .kms_key
             .as_deref()
             .map(|v| reference(
+                &names,
                 &["projects/{project}/regions/{region}/keys/{key}"],
                 &["kms"],
                 "--kms-key",
@@ -606,7 +607,7 @@ async fn call_restore_secret(
 pub struct AddSecretVersionArgs {
     /// The secret to add the version to.
     ///
-    /// Its full name, `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`; not a relative name or an id.
+    /// Its id, completed from the profile's defaults, or its full name, `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`. A resource of another scope takes its full name.
     #[arg(long = "parent", value_name = "NAME")]
     pub parent: String,
     /// The version's value, at most 64 KiB.
@@ -623,7 +624,9 @@ async fn add_secret_version(
     ctx: &Context<'_>,
     args: AddSecretVersionArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let parent = reference(
+        &names,
         &["projects/{project}/regions/{region}/secrets/{secret}"],
         &["secretmanager"],
         "--parent",

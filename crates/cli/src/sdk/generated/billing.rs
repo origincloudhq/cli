@@ -511,6 +511,7 @@ async fn create_billing_account(
     for item in &mut accepted_legal_documents {
         if !item.legal_document_version.is_empty() {
             item.legal_document_version = reference(
+                &names,
                 &["legalDocuments/{legal_document}/versions/{version}"],
                 &["billing"],
                 "--accepted-legal-document legal_document_version",
@@ -1008,6 +1009,7 @@ async fn update_project_billing_info(
     let mut paths: Vec<String> = Vec::new();
     if let Some(value) = args.billing_account.as_deref() {
         project_billing_info.billing_account = reference(
+            &names,
             &["organizations/{organization}/billingAccounts/{billing_account}"],
             &["billing"],
             "--billing-account",
@@ -1274,7 +1276,7 @@ async fn call_list_billing_countries(
 pub struct QueryProjectCostArgs {
     /// The project, `projects/{project}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: String,
     /// The period's start, included.
@@ -1305,7 +1307,9 @@ async fn query_project_cost(
     ctx: &Context<'_>,
     args: QueryProjectCostArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let project = reference(
+        &names,
         &["projects/{project}"],
         &["resourcemanager"],
         "--project",
@@ -1341,7 +1345,7 @@ async fn call_query_project_cost(
 pub struct QueryOrganizationCostArgs {
     /// The organization, `organizations/{organization}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`; not a relative name or an id.
+    /// Its id or its relative name, `organizations/{organization}`, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     #[arg(long = "organization", value_name = "NAME")]
     pub organization: String,
     /// The period's start, included.
@@ -1372,7 +1376,9 @@ async fn query_organization_cost(
     ctx: &Context<'_>,
     args: QueryOrganizationCostArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let organization = reference(
+        &names,
         &["organizations/{organization}"],
         &["resourcemanager"],
         "--organization",
@@ -1441,7 +1447,9 @@ async fn query_billing_account_cost(
     ctx: &Context<'_>,
     args: QueryBillingAccountCostArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let billing_account = reference(
+        &names,
         &["organizations/{organization}/billingAccounts/{billing_account}"],
         &["billing"],
         "--billing-account",
@@ -1479,7 +1487,7 @@ async fn call_query_billing_account_cost(
 pub struct QueryProjectUsageArgs {
     /// The project, `projects/{project}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`; not a relative name or an id.
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: String,
     /// The period's start: records that end after it are listed.
@@ -1519,7 +1527,9 @@ async fn query_project_usage(
     ctx: &Context<'_>,
     args: QueryProjectUsageArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let project = reference(
+        &names,
         &["projects/{project}"],
         &["resourcemanager"],
         "--project",
@@ -1866,6 +1876,7 @@ async fn accept_legal_documents(
     for item in &mut versions {
         if !item.legal_document_version.is_empty() {
             item.legal_document_version = reference(
+                &names,
                 &["legalDocuments/{legal_document}/versions/{version}"],
                 &["billing"],
                 "--version legal_document_version",
@@ -2079,7 +2090,7 @@ async fn call_get_legal_document(
 pub struct ListLegalDocumentVersionsArgs {
     /// The document whose versions to list, `legalDocuments/{legal_document}`.
     ///
-    /// Its full name, `//billing.origincloudapis.eu/legalDocuments/{legal_document}`; not a relative name or an id.
+    /// Its id or its relative name, `legalDocuments/{legal_document}`, or its full name, `//billing.origincloudapis.eu/legalDocuments/{legal_document}`.
     #[arg(long = "parent", value_name = "NAME")]
     pub parent: String,
     /// The most versions to return; the server clamps it, and 0 means its
@@ -2098,7 +2109,9 @@ async fn list_legal_document_versions(
     ctx: &Context<'_>,
     args: ListLegalDocumentVersionsArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let parent = reference(
+        &names,
         &["legalDocuments/{legal_document}"],
         &["billing"],
         "--parent",

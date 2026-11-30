@@ -71,9 +71,11 @@ async fn assume_service_account(
     ctx: &Context<'_>,
     args: AssumeServiceAccountArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let service_account = match args.service_account.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["organizations/{organization}/serviceAccounts/{service_account}"],
                 &["iam"],
                 "--service-account",

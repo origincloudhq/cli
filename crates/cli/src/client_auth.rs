@@ -1,5 +1,5 @@
 use crate::config::{Assumed, ClientSession};
-use crate::sdk::{read_value_file, reference};
+use crate::sdk::{full_reference, read_value_file};
 use chrono::{DateTime, Utc};
 use origincloud_core::credentials::{Credentials, TokenFuture};
 use origincloud_oauth_login::{
@@ -91,7 +91,7 @@ pub(crate) async fn login_with_token(
     };
     let service_account = service_account
         .map(|name| {
-            reference(
+            full_reference(
                 &["organizations/{organization}/serviceAccounts/{service_account}"],
                 &["iam"],
                 "--service-account",

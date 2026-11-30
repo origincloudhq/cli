@@ -313,8 +313,8 @@ pub async fn zones(ctx: &Context<'_>, service: &str) -> anyhow::Result<Vec<Strin
 /// Resource names from their parts, for the command's own target: a part
 /// comes from its flag (`--project`), else from a whole name given to the
 /// target's flag or to a parent's (`--security-group`), else from the
-/// environment or the profile. A reference to another resource is never
-/// made of parts: see [`reference`].
+/// environment or the profile. A reference to another resource completes an
+/// id from them too: see [`reference`].
 #[derive(Clone)]
 pub struct Names {
     given: BTreeMap<String, String>,
@@ -393,9 +393,9 @@ fn relative_name<'v>(
 /// The name a reference flag or key, `source`, sends for `value`: a full
 /// name of the resource, on the host of a service of `services` (those of
 /// the type it refers to), with a relative name of one of `patterns`, sent
-/// as given. A relative name or an id is refused: only the command's own
-/// target is made of parts.
-pub fn reference(
+/// as given. A relative name or an id is refused: see [`reference`] for the
+/// forms a command's flags take.
+pub fn full_reference(
     patterns: &[&str],
     services: &[&str],
     source: &str,
@@ -408,6 +408,79 @@ pub fn reference(
     let relative = relative_name(services, source, bare)?.expect("a full name has a relative name");
     parse_any(patterns, relative).map_err(|e| anyhow!("{source}: {e}"))?;
     Ok(value.to_owned())
+}
+
+/// The name a reference flag or key, `source`, sends for `value`, a
+/// reference to a resource of `patterns` on `services`' host: always a full
+/// name, sent as the API requires. `value` is
+///
+/// - a full name, accepted as it is, whatever scope it is in;
+/// - for a catalog entry, a pattern with no parent (`roles/{role}`), its id
+///   or its relative name;
+/// - for a resource with parents, its id, completed with the parts of the
+///   command's scope, `names` (`--project`, `--zone`, `--region`, or their
+///   defaults), when the type has one pattern on one service. A part that
+///   can't be known is refused, naming its flag.
+///
+/// Any other form is refused with the full name's form.
+pub fn reference(
+    names: &Names,
+    patterns: &[&str],
+    services: &[&str],
+    source: &str,
+    value: &str,
+) -> anyhow::Result<String> {
+    if value.starts_with("//") {
+        return full_reference(patterns, services, source, value);
+    }
+    let (&[pattern], &[service]) = (patterns, services) else {
+        bail!("{}", not_a_full_name(patterns, services, source, value));
+    };
+    let parts = variables(pattern);
+    // Only the parts of the command's scope can be completed.
+    if !parts[..parts.len().saturating_sub(1)]
+        .iter()
+        .all(|var| matches!(*var, "project" | "zone" | "region"))
+    {
+        bail!("{}", not_a_full_name(patterns, services, source, value));
+    }
+    if value.contains('/') {
+        // The relative name of a catalog entry, as `roles/compute.admin`.
+        if parts.len() != 1 {
+            bail!("{}", not_a_full_name(patterns, services, source, value));
+        }
+        let bare = without_version(patterns, source, value)?;
+        let (_, parts) = parse_any(patterns, bare).map_err(|e| anyhow!("{source}: {e}"))?;
+        let (_, id) = parts.last().expect("a pattern with a variable");
+        return Ok(format!(
+            "//{service}.{DOMAIN}/{}",
+            compose_reference(names, pattern, source, id, &value[bare.len()..])?
+        ));
+    }
+    let bare = without_version(patterns, source, value)?;
+    let relative = compose_reference(names, pattern, source, bare, &value[bare.len()..])?;
+    Ok(format!("//{service}.{DOMAIN}/{relative}"))
+}
+
+/// The relative name of `pattern` whose last part is the id `id`, the others
+/// from `names`, with `version` after it.
+fn compose_reference(
+    names: &Names,
+    pattern: &str,
+    source: &str,
+    id: &str,
+    version: &str,
+) -> anyhow::Result<String> {
+    let name = names
+        .compose(pattern, Some((source.trim_start_matches("--"), id)))
+        .map_err(|e| {
+            if is_resource_id(id) {
+                anyhow!("{source}: {id:?} is an id, completed with the command's scope: {e}")
+            } else {
+                e
+            }
+        })?;
+    Ok(format!("{name}{version}"))
 }
 
 /// The names whose last segment may be followed by a version, `@{version}`,
@@ -610,6 +683,16 @@ impl Names {
         }
         if let Some((value, _)) = self.learned.get(var) {
             return Ok(value.clone());
+        }
+        // The region of the zone this command is given.
+        if var == "region" {
+            let zone = self
+                .given
+                .get("zone")
+                .or_else(|| self.learned.get("zone").map(|(zone, _)| zone));
+            if let Some(region) = zone.and_then(|z| crate::identity::region_of_zone(z)) {
+                return Ok(region.to_owned());
+            }
         }
         if let Some((value, from)) = self.defaults.get(var) {
             return checked(from, value);
@@ -1535,7 +1618,10 @@ mod tests {
             "//pvs.origincloudapis.eu/projects/p/zones/z/snapshots/s",
         ] {
             assert!(n.target(&[VOLUME], PVS, "volume", bad).is_err(), "{bad}");
-            assert!(reference(&[VOLUME], PVS, "--volume", bad).is_err(), "{bad}");
+            assert!(
+                full_reference(&[VOLUME], PVS, "--volume", bad).is_err(),
+                "{bad}"
+            );
         }
     }
 
@@ -1583,7 +1669,7 @@ mod tests {
             "//compute.origincloudapis.eu/instanceTypes/a..b",
         ] {
             assert_eq!(
-                reference(&[INSTANCE_TYPE], &["compute"], "--instance-type", value).unwrap(),
+                full_reference(&[INSTANCE_TYPE], &["compute"], "--instance-type", value).unwrap(),
                 value
             );
         }
@@ -1610,7 +1696,7 @@ mod tests {
             "instancetypes/gp1.core.2",
         ] {
             let bad = format!("//compute.origincloudapis.eu/{bad}");
-            let err = reference(&[INSTANCE_TYPE], &["compute"], "--instance-type", &bad)
+            let err = full_reference(&[INSTANCE_TYPE], &["compute"], "--instance-type", &bad)
                 .unwrap_err()
                 .to_string();
             assert!(
@@ -1628,12 +1714,15 @@ mod tests {
     #[test]
     fn a_reference_is_a_full_name() {
         let full = "//pvs.origincloudapis.eu/projects/other/zones/z/volumes/v";
-        assert_eq!(reference(&[VOLUME], PVS, "--volume", full).unwrap(), full);
+        assert_eq!(
+            full_reference(&[VOLUME], PVS, "--volume", full).unwrap(),
+            full
+        );
         for (value, what) in [
             ("projects/other/zones/z/volumes/v", "a relative name"),
             ("v", "an id"),
         ] {
-            let err = reference(&[VOLUME], PVS, "--volume", value)
+            let err = full_reference(&[VOLUME], PVS, "--volume", value)
                 .unwrap_err()
                 .to_string();
             assert_eq!(
@@ -1644,7 +1733,7 @@ mod tests {
                 )
             );
         }
-        let err = reference(
+        let err = full_reference(
             &[VOLUME],
             PVS,
             "--volume",
@@ -1656,6 +1745,113 @@ mod tests {
             err.contains("is a name on compute.origincloudapis.eu, but --volume takes a name on pvs.origincloudapis.eu"),
             "{err}"
         );
+    }
+
+    const VPC: &str = "projects/{project}/regions/{region}/vpcs/{vpc}";
+    const ROLE: &str = "roles/{role}";
+    const NETWORK: &[&str] = &["network"];
+    const COMPUTE: &[&str] = &["compute"];
+
+    /// A reference's id is completed with the command's scope: `--project`,
+    /// and the region of `--zone`, or `--region`, or their defaults.
+    #[test]
+    fn a_reference_completes_an_id_from_the_scope() {
+        let want = "//network.origincloudapis.eu/projects/p/regions/eu-central1/vpcs/vpc-1";
+        for n in [
+            names(&[("project", Some("p")), ("zone", Some("eu-central1-az1"))]),
+            names(&[("project", Some("p")), ("region", Some("eu-central1"))]),
+        ] {
+            assert_eq!(
+                reference(&n, &[VPC], NETWORK, "--vpc", "vpc-1").unwrap(),
+                want
+            );
+        }
+        // A full name stays as given, of another project too.
+        let n = names(&[("zone", Some("eu-central1-az1"))]);
+        let other = "//network.origincloudapis.eu/projects/other/regions/r/vpcs/v";
+        assert_eq!(
+            reference(&n, &[VPC], NETWORK, "--vpc", other).unwrap(),
+            other
+        );
+        // The profile's project completes it.
+        assert_eq!(
+            reference(&n, &[VPC], NETWORK, "--vpc", "vpc-1").unwrap(),
+            "//network.origincloudapis.eu/projects/default-project/regions/eu-central1/vpcs/vpc-1"
+        );
+    }
+
+    /// A part that can't be known is refused, naming its flag; a relative
+    /// name of a resource with parents is too.
+    #[test]
+    fn a_reference_id_needs_its_scope() {
+        let n = names(&[("project", None)]);
+        let err = reference(&n, &[VPC], NETWORK, "--vpc", "vpc-1")
+            .unwrap_err()
+            .to_string();
+        assert!(err.starts_with("--vpc: \"vpc-1\" is an id"), "{err}");
+        assert!(err.contains("--region is required"), "{err}");
+        let err = reference(
+            &n,
+            &[VPC],
+            NETWORK,
+            "--vpc",
+            "projects/p/regions/r/vpcs/vpc-1",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("is a relative name"), "{err}");
+        // A part outside the scope can't be completed.
+        let err = reference(
+            &n,
+            &["projects/{project}/regions/{region}/vpcs/{vpc}/subnets/{subnet}"],
+            NETWORK,
+            "--subnet",
+            "s",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            err.contains("is an id; give the resource's full name"),
+            "{err}"
+        );
+        // Several patterns or services are ambiguous.
+        let err = reference(&n, &IMAGE, COMPUTE, "--image", "img-1")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("is an id; give the resource's full name"),
+            "{err}"
+        );
+    }
+
+    /// A catalog entry takes its id or its relative name, dots and all.
+    #[test]
+    fn a_catalog_entry_takes_an_id_or_a_relative_name() {
+        let n = names(&[]);
+        for value in ["compute.admin", "roles/compute.admin"] {
+            assert_eq!(
+                reference(&n, &[ROLE], &["iam"], "--role", value).unwrap(),
+                "//iam.origincloudapis.eu/roles/compute.admin"
+            );
+        }
+        for bad in ["..", "roles/", "roles/a/b", "role/x"] {
+            assert!(
+                reference(&n, &[ROLE], &["iam"], "--role", bad).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    /// A launch template's version stays at the end of the completed name.
+    #[test]
+    fn a_reference_id_keeps_its_version() {
+        let n = names(&[("project", Some("p"))]);
+        let template = "projects/{project}/launchTemplates/{launch_template}";
+        assert_eq!(
+            reference(&n, &[template], COMPUTE, "--launch-template", "web@2").unwrap(),
+            "//compute.origincloudapis.eu/projects/p/launchTemplates/web@2"
+        );
+        assert!(reference(&n, &[template], COMPUTE, "--launch-template", "web@next").is_err());
     }
 
     /// An image: the project's own, or a public one.
@@ -1673,7 +1869,7 @@ mod tests {
             "//compute.origincloudapis.eu/projects/p/zones/z/images/img-1",
         ] {
             assert_eq!(
-                reference(&IMAGE, &["compute"], "--image", value).unwrap(),
+                full_reference(&IMAGE, &["compute"], "--image", value).unwrap(),
                 value
             );
         }
@@ -1683,7 +1879,7 @@ mod tests {
             "//compute.origincloudapis.eu/zones/../images/img-1",
             "//compute.origincloudapis.eu/projects/p/zones/z/snapshots/s",
         ] {
-            let err = reference(&IMAGE, &["compute"], "--image", bad)
+            let err = full_reference(&IMAGE, &["compute"], "--image", bad)
                 .unwrap_err()
                 .to_string();
             assert!(
@@ -1704,10 +1900,10 @@ mod tests {
         const SERVICES: &[&str] = &["pvs", "compute"];
         let full = "//compute.origincloudapis.eu/projects/p/zones/z/volumes/v";
         assert_eq!(
-            reference(&[VOLUME], SERVICES, "--disk", full).unwrap(),
+            full_reference(&[VOLUME], SERVICES, "--disk", full).unwrap(),
             full
         );
-        let err = reference(
+        let err = full_reference(
             &[VOLUME],
             SERVICES,
             "--disk",
@@ -1923,13 +2119,13 @@ mod tests {
         for version in ["@1", "@12", "@default", "@latest"] {
             let value = format!("{full}{version}");
             assert_eq!(
-                reference(&[TEMPLATE], &["compute"], "--launch-template", &value).unwrap(),
+                full_reference(&[TEMPLATE], &["compute"], "--launch-template", &value).unwrap(),
                 value
             );
         }
         for version in ["@0", "@-1", "@next", "@", "@1.5"] {
             let value = format!("{full}{version}");
-            let err = reference(&[TEMPLATE], &["compute"], "--launch-template", &value)
+            let err = full_reference(&[TEMPLATE], &["compute"], "--launch-template", &value)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("is neither a number"), "{value}: {err}");
@@ -1937,7 +2133,7 @@ mod tests {
         // A name of another form, and a version in another segment, keep
         // the SDK's refusal.
         let key_pair = "//compute.origincloudapis.eu/projects/p/keyPairs/k@2";
-        let err = reference(
+        let err = full_reference(
             &["projects/{project}/keyPairs/{key_pair}"],
             &["compute"],
             "--key-pair",
@@ -1946,7 +2142,7 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(err.contains("a segment is letters"), "{err}");
-        assert!(reference(
+        assert!(full_reference(
             &[TEMPLATE],
             &["compute"],
             "--launch-template",

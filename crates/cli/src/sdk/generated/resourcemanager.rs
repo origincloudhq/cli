@@ -512,7 +512,7 @@ pub struct ListProjectsArgs {
     /// The full name of the organization whose projects to list,
     /// `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`; not a relative name or an id.
+    /// Its id or its relative name, `organizations/{organization}`, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     #[arg(long = "organization", value_name = "NAME")]
     pub organization: String,
     /// The most projects to return; the server clamps it, and 0 means its
@@ -531,7 +531,9 @@ async fn list_projects(
     ctx: &Context<'_>,
     args: ListProjectsArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let organization = reference(
+        &names,
         &["organizations/{organization}"],
         &["resourcemanager"],
         "--organization",
@@ -600,7 +602,7 @@ pub struct CreateProjectArgs {
     /// The full name of the organization the project belongs to,
     /// `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     ///
-    /// Its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`; not a relative name or an id.
+    /// Its id or its relative name, `organizations/{organization}`, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     #[arg(long = "organization", value_name = "NAME")]
     pub organization: String,
     /// The name the console shows. Not empty.
@@ -624,7 +626,9 @@ async fn create_project(
     ctx: &Context<'_>,
     args: CreateProjectArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let organization = reference(
+        &names,
         &["organizations/{organization}"],
         &["resourcemanager"],
         "--organization",
