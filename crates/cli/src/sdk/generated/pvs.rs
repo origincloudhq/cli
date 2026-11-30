@@ -1084,6 +1084,14 @@ pub struct ImportVolumeArgs {
     /// operation instead of importing twice. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
+    /// The SHA-256 the file at `--source-url` must have, as it is served and
+    /// before any conversion: 64 lowercase hex digits, as in a vendor's
+    /// `SHA256SUMS`. A file with another digest fails the import, with both
+    /// digests in the operation's error, and leaves no usable volume. Empty
+    /// to take the file as served; the volume's `--source-sha256` shows its
+    /// digest either way.
+    #[arg(long = "source-sha256")]
+    pub source_sha256: Option<String>,
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
     #[arg(long = "no-wait")]
     pub no_wait: bool,
@@ -1118,6 +1126,7 @@ async fn import_volume(
         volume: Some(volume),
         source_url: args.source_url.clone(),
         request_id: args.request_id.clone().unwrap_or_default(),
+        source_sha256: args.source_sha256.clone().unwrap_or_default(),
     };
     let client = ctx.client()?;
     let response = call_import_volume(&client, request).await.map_err(api_error)?;
