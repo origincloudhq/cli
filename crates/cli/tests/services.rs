@@ -902,17 +902,24 @@ async fn create_instance_sends_references_as_full_names() {
         );
     }
 
-    // A relative name or an id is refused, whatever `--project` and
-    // `--zone` say, naming the full form; so is a full name on another
-    // service's host, naming the expected one, and a name of no form the
-    // type has. Nothing is sent.
+    // A catalog entry takes its id or its relative name, a key pair its id,
+    // completed with `--project`: each is sent as a full name.
+    for (instance_type, key_pair) in [("gp1.core.2", "k"), ("instanceTypes/gp1.core.2", "k")] {
+        let args = create(instance_type, IMAGE, key_pair);
+        success(&server.run("compute", &args).await);
+        let requests = server.requests();
+        let body: serde_json::Value =
+            serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+        assert_eq!(body["instanceType"], TYPE, "{args:?}");
+        assert_eq!(body["keyPair"], KEY_PAIR, "{args:?}");
+    }
+
+    // A relative name of a resource with parents, or an id of one with
+    // several patterns, is refused, naming the full form; so is a full name
+    // on another service's host, naming the expected one, and a name of no
+    // form the type has. Nothing is sent.
     let before = server.requests().len();
     for (args, refusal) in [
-        (
-            create(TYPE, IMAGE, "k"),
-            "--key-pair: \"k\" is an id; give the resource's full name, such as \
-             //compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}",
-        ),
         (
             create(TYPE, IMAGE, "projects/p/keyPairs/k"),
             "--key-pair: \"projects/p/keyPairs/k\" is a relative name; give the resource's full \
@@ -925,14 +932,6 @@ async fn create_instance_sends_references_as_full_names() {
         (
             create(TYPE, "img-1", KEY_PAIR),
             "--image: \"img-1\" is an id",
-        ),
-        (
-            create("gp1.core.2", IMAGE, KEY_PAIR),
-            "--instance-type: \"gp1.core.2\" is an id",
-        ),
-        (
-            create("instanceTypes/gp1.core.2", IMAGE, KEY_PAIR),
-            "--instance-type: \"instanceTypes/gp1.core.2\" is a relative name",
         ),
         (
             create(
@@ -966,7 +965,7 @@ async fn create_instance_sends_references_as_full_names() {
 /// A volume attachment names its instance, a parent, by its id or its whole
 /// name, which gives the project and zone, and a volume of another service
 /// by its full name, sent as given. A disagreeing `--zone` is refused, and
-/// so is a relative or bare volume, whatever `--project` and `--zone` say.
+/// so is a relative volume, whatever `--project` and `--zone` say.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_volume_attachment_takes_a_parent_and_another_services_volume() {
     const ATTACHING: &str = r#"{"name":"projects/p/zones/z/operations/op-1"}"#;
@@ -1049,21 +1048,6 @@ async fn a_volume_attachment_takes_a_parent_and_another_services_volume() {
         (
             vec![
                 "create-volume-attachment",
-                "--project",
-                "p",
-                "--zone",
-                "z",
-                "--instance",
-                "i-1",
-                "--volume",
-                "vol-1",
-            ],
-            "--volume: \"vol-1\" is an id; give the resource's full name, such as \
-             //pvs.origincloudapis.eu/projects/{project}/zones/{zone}/volumes/{volume}",
-        ),
-        (
-            vec![
-                "create-volume-attachment",
                 "--instance",
                 "projects/p/zones/z/instances/i-1",
                 "--volume",
@@ -1078,6 +1062,30 @@ async fn a_volume_attachment_takes_a_parent_and_another_services_volume() {
         assert!(description.contains(refusal), "{args:?}: {description}");
     }
     assert_eq!(server.requests().len(), 3);
+
+    // A volume's id is completed with `--project` and `--zone`.
+    success(
+        &server
+            .run(
+                "compute",
+                &[
+                    "create-volume-attachment",
+                    "--project",
+                    "p",
+                    "--zone",
+                    "z",
+                    "--instance",
+                    "i-1",
+                    "--volume",
+                    "vol-1",
+                    "--no-wait",
+                ],
+            )
+            .await,
+    );
+    let requests = server.requests();
+    let body: serde_json::Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+    assert_eq!(body["volume"], volume);
 }
 
 /// The command's own target takes its full name, and the request's path is

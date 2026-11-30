@@ -328,11 +328,21 @@ every method of the API, with the API's own descriptions as help:
     relative name. A part without a default, such as `--instance`, is required
     unless a whole name given to another flag has it.
   - **A reference** to another resource, such as `--source-snapshot`,
-    `--storage-class` or `--key-pair`, takes a full name only, in a flag, a
-    key or JSON at any depth, and sends it as given
-    (`//pvs.origincloudapis.eu/storageClasses/gp1`). It is never built from
-    `--project` or `--zone`, and may name another project's resource. A
-    relative name (`storageClasses/gp1`) or an id (`gp1`) is refused before
+    `--storage-class` or `--key-pair`, is sent as a full name, as the API
+    requires, and takes more than that in a flag or a key. A catalog entry,
+    a resource with no parent, takes its id or its relative name:
+    `--storage-class gp1`, `--role compute.admin` or
+    `--role roles/compute.admin`. A resource whose parents are `--project`,
+    `--zone` and `--region` takes its id, completed as the resource the
+    command acts on is: `--vpc vpc-123` with `--project` and `--zone`
+    (the region of the zone) or `--region`, their defaults otherwise; a
+    part that can't be known is refused, naming its flag. A full name is
+    accepted everywhere, and is the only form for a resource of another
+    project or region, and one that can't be completed: a reference of
+    several name patterns or services, such as `--image`, or one with a
+    parent that isn't of the scope. In JSON, at any depth, a reference is
+    a full name only. A form a reference doesn't take (a relative name of a
+    resource with parents, an id that can't be completed) is refused before
     anything is sent, with the full name's form. Where a reference takes
     more than one form of name, its help names each: `--image` of
     `origin compute create-instance` takes one of the project's own images,

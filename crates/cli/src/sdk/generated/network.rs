@@ -814,7 +814,7 @@ pub struct ListAclsArgs {
     pub page_token: Option<String>,
     /// Only the ACLs of this VPC, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -831,6 +831,7 @@ async fn list_acls(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -905,7 +906,7 @@ pub struct CreateAclArgs {
     /// The full name of the VPC the ACL belongs to, in the same project and
     /// region.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -933,6 +934,7 @@ async fn create_acl(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/regions/{region}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
@@ -1367,7 +1369,7 @@ pub struct CreateAclAssociationArgs {
     /// The full name of the ACL that filters the subnet's traffic, in the
     /// subnet's VPC.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/acls/{acl}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/acls/{acl}`. A resource of another scope takes its full name.
     #[arg(long = "acl", value_name = "NAME")]
     pub acl: String,
     /// A UUID; a repeat with the same id returns the first request's
@@ -1399,6 +1401,7 @@ async fn create_acl_association(
         )?;
     let parent = names.name("projects/{project}/zones/{zone}/subnets/{subnet}")?;
     let acl = reference(
+        &names,
         &["projects/{project}/regions/{region}/acls/{acl}"],
         &["network"],
         "--acl",
@@ -2992,7 +2995,7 @@ pub struct CreateFloatingIpAssociationArgs {
     /// floating IP's project
     /// and zone.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/networkInterfaces/{network_interface}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/networkInterfaces/{network_interface}`. A resource of another scope takes its full name.
     #[arg(long = "network-interface", value_name = "NAME")]
     pub network_interface: String,
     /// A UUID; a repeat with the same id returns the first request's
@@ -3025,6 +3028,7 @@ async fn create_floating_ip_association(
     let parent = names
         .name("projects/{project}/zones/{zone}/floatingIps/{floating_ip}")?;
     let network_interface = reference(
+        &names,
         &["projects/{project}/zones/{zone}/networkInterfaces/{network_interface}"],
         &["network"],
         "--network-interface",
@@ -3239,7 +3243,7 @@ pub struct ListInternetGatewaysArgs {
     pub page_token: Option<String>,
     /// Only the gateway of this VPC, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -3256,6 +3260,7 @@ async fn list_internet_gateways(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -3336,7 +3341,7 @@ pub struct CreateInternetGatewayArgs {
     /// The full name of the VPC the gateway connects, in the same project and
     /// region.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -3364,6 +3369,7 @@ async fn create_internet_gateway(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/regions/{region}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
@@ -3761,14 +3767,14 @@ pub struct CreateNatGatewayArgs {
     /// The full name of the public subnet the gateway lives in, in the same
     /// project and zone.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.
     #[arg(long = "subnet", value_name = "NAME")]
     pub subnet: String,
     /// The full name of the floating IP instances behind the gateway appear
     /// as, in the same
     /// project and zone. It stays allocated when the gateway is deleted.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.
     #[arg(long = "floating-ip", value_name = "NAME")]
     pub floating_ip: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -3794,12 +3800,14 @@ async fn create_nat_gateway(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let subnet = reference(
+        &names,
         &["projects/{project}/zones/{zone}/subnets/{subnet}"],
         &["network"],
         "--subnet",
         args.subnet.as_str(),
     )?;
     let floating_ip = reference(
+        &names,
         &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
         &["network"],
         "--floating-ip",
@@ -4088,7 +4096,7 @@ pub struct ListNetworkInterfacesArgs {
     pub page_token: Option<String>,
     /// Only the interfaces in this subnet, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.
     #[arg(long = "subnet", value_name = "NAME")]
     pub subnet: Option<String>,
 }
@@ -4102,6 +4110,7 @@ async fn list_network_interfaces(
     let subnet = match args.subnet.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/zones/{zone}/subnets/{subnet}"],
                 &["network"],
                 "--subnet",
@@ -4224,7 +4233,7 @@ pub struct CreateNetworkInterfaceArgs {
     /// same project
     /// and zone.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.
     #[arg(long = "subnet", value_name = "NAME")]
     pub subnet: String,
     /// Whether a packet the instance sends must carry the interface's own
@@ -4262,6 +4271,7 @@ async fn create_network_interface(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let subnet = reference(
+        &names,
         &["projects/{project}/zones/{zone}/subnets/{subnet}"],
         &["network"],
         "--subnet",
@@ -5213,7 +5223,7 @@ pub struct CreateResolverPolicyAssociationArgs {
     /// The full name of the resolver policy the VPC relays through, in the VPC's
     /// project and region.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/resolverPolicies/{resolver_policy}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/resolverPolicies/{resolver_policy}`. A resource of another scope takes its full name.
     #[arg(long = "resolver-policy", value_name = "NAME")]
     pub resolver_policy: String,
     /// A UUID; a repeat with the same id returns the first request's
@@ -5245,6 +5255,7 @@ async fn create_resolver_policy_association(
         )?;
     let parent = names.name("projects/{project}/regions/{region}/vpcs/{vpc}")?;
     let resolver_policy = reference(
+        &names,
         &["projects/{project}/regions/{region}/resolverPolicies/{resolver_policy}"],
         &["network"],
         "--resolver-policy",
@@ -5588,7 +5599,7 @@ pub struct CreateRouteArgs {
     ///
     /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/internetGateways/{internet_gateway}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/internetGateways/{internet_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "internet-gateway", value_name = "NAME")]
     pub internet_gateway: Option<String>,
     /// The full name of the NAT gateway in the table's VPC to send the
@@ -5598,7 +5609,7 @@ pub struct CreateRouteArgs {
     ///
     /// One of `--internet-gateway`, `--nat-gateway`: give exactly one.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/natGateways/{nat_gateway}`; not a relative name or an id.
+    /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/natGateways/{nat_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "nat-gateway", value_name = "NAME")]
     pub nat_gateway: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
@@ -5635,6 +5646,7 @@ async fn create_route(
         .internet_gateway
         .as_deref()
         .map(|v| reference(
+            &names,
             &["projects/{project}/regions/{region}/internetGateways/{internet_gateway}"],
             &["network"],
             "--internet-gateway",
@@ -5647,6 +5659,7 @@ async fn create_route(
         .nat_gateway
         .as_deref()
         .map(|v| reference(
+            &names,
             &["projects/{project}/zones/{zone}/natGateways/{nat_gateway}"],
             &["network"],
             "--nat-gateway",
@@ -5864,7 +5877,7 @@ pub struct ListRouteTablesArgs {
     pub page_token: Option<String>,
     /// Only the route tables of this VPC, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -5881,6 +5894,7 @@ async fn list_route_tables(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -5959,7 +5973,7 @@ pub struct CreateRouteTableArgs {
     /// The full name of the VPC the table routes for, in the same project and
     /// region.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -5987,6 +6001,7 @@ async fn create_route_table(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/regions/{region}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
@@ -6422,7 +6437,7 @@ pub struct CreateRouteTableAssociationArgs {
     pub subnet: Option<String>,
     /// The full name of the route table the subnet uses, in the subnet's VPC.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`. A resource of another scope takes its full name.
     #[arg(long = "route-table", value_name = "NAME")]
     pub route_table: String,
     /// A UUID; a repeat with the same id returns the first request's
@@ -6454,6 +6469,7 @@ async fn create_route_table_association(
         )?;
     let parent = names.name("projects/{project}/zones/{zone}/subnets/{subnet}")?;
     let route_table = reference(
+        &names,
         &["projects/{project}/regions/{region}/routeTables/{route_table}"],
         &["network"],
         "--route-table",
@@ -6668,7 +6684,7 @@ pub struct ListSecurityGroupsArgs {
     pub page_token: Option<String>,
     /// Only the groups of this VPC, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -6685,6 +6701,7 @@ async fn list_security_groups(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -6763,7 +6780,7 @@ pub struct CreateSecurityGroupArgs {
     /// The full name of the VPC the group belongs to, in the same project and
     /// region.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -6791,6 +6808,7 @@ async fn create_security_group(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/regions/{region}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
@@ -7243,7 +7261,7 @@ pub struct CreateSecurityGroupAssociationArgs {
     pub network_interface: Option<String>,
     /// The security group's full name, in the interface's VPC.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`. A resource of another scope takes its full name.
     #[arg(long = "security-group", value_name = "NAME")]
     pub security_group: String,
     /// A UUID; a repeat with the same id returns the first request's
@@ -7276,6 +7294,7 @@ async fn create_security_group_association(
     let parent = names
         .name("projects/{project}/zones/{zone}/networkInterfaces/{network_interface}")?;
     let security_group = reference(
+        &names,
         &["projects/{project}/regions/{region}/securityGroups/{security_group}"],
         &["network"],
         "--security-group",
@@ -7664,7 +7683,7 @@ pub struct CreateSecurityGroupRuleArgs {
     ///
     /// One of `--cidr-block`, `--peer-security-group`, `--same-group`: give exactly one.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`. A resource of another scope takes its full name.
     #[arg(long = "peer-security-group", value_name = "NAME")]
     pub peer_security_group: Option<String>,
     /// The peer as the rule's own group's members; only `true` is a peer.
@@ -7711,6 +7730,7 @@ async fn create_security_group_rule(
         .peer_security_group
         .as_deref()
         .map(|v| reference(
+            &names,
             &["projects/{project}/regions/{region}/securityGroups/{security_group}"],
             &["network"],
             "--peer-security-group",
@@ -7946,7 +7966,7 @@ pub struct ListSubnetsArgs {
     pub page_token: Option<String>,
     /// Only the subnets of this VPC, by its full name, when set.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -7960,6 +7980,7 @@ async fn list_subnets(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -8081,7 +8102,7 @@ pub struct CreateSubnetArgs {
     /// region. For now a VPC lives in one zone of its region: a subnet in
     /// another zone is refused with `FAILED_PRECONDITION`.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// Whether a launch that creates its network interface in the subnet,
@@ -8121,6 +8142,7 @@ async fn create_subnet(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
@@ -8932,7 +8954,7 @@ pub struct CreateVpnGatewayArgs {
     /// The full name of the VPC the gateway serves, of the same project, in
     /// the zone's region. A VPC has at most one VPN gateway.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// The full name of the floating IP the tunnels use as the gateway's
@@ -8940,7 +8962,7 @@ pub struct CreateVpnGatewayArgs {
     /// it, the floating IP can be neither associated with a network interface
     /// nor deleted. It stays allocated when the gateway is deleted.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.
     #[arg(long = "floating-ip", value_name = "NAME")]
     pub floating_ip: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -8966,12 +8988,14 @@ async fn create_vpn_gateway(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
         args.vpc.as_str(),
     )?;
     let floating_ip = reference(
+        &names,
         &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
         &["network"],
         "--floating-ip",

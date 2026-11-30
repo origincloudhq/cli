@@ -407,6 +407,7 @@ async fn create_firewall(
     for item in &mut rules {
         if !item.network.is_empty() {
             item.network = reference(
+                &names,
                 &[
                     "projects/{project}/zones/{zone}/networks/{network}",
                     "zones/{zone}/networks/{network}",
@@ -421,6 +422,7 @@ async fn create_firewall(
         .network
         .iter()
         .map(|v| reference(
+            &names,
             &[
                 "projects/{project}/zones/{zone}/networks/{network}",
                 "zones/{zone}/networks/{network}",
@@ -448,6 +450,7 @@ async fn create_firewall(
         .mirror_network
         .as_deref()
         .map(|v| reference(
+            &names,
             &[
                 "projects/{project}/zones/{zone}/networks/{network}",
                 "zones/{zone}/networks/{network}",
@@ -907,6 +910,7 @@ async fn update_firewall(
         for item in &mut value {
             if !item.network.is_empty() {
                 item.network = reference(
+                    &names,
                     &[
                         "projects/{project}/zones/{zone}/networks/{network}",
                         "zones/{zone}/networks/{network}",
@@ -929,6 +933,7 @@ async fn update_firewall(
             .network
             .iter()
             .map(|v| reference(
+                &names,
                 &[
                     "projects/{project}/zones/{zone}/networks/{network}",
                     "zones/{zone}/networks/{network}",
@@ -1035,6 +1040,7 @@ async fn update_firewall(
         .mirror_network
         .as_deref()
         .map(|v| reference(
+            &names,
             &[
                 "projects/{project}/zones/{zone}/networks/{network}",
                 "zones/{zone}/networks/{network}",
@@ -1521,7 +1527,7 @@ async fn call_list_firewall_policies(
 pub struct ListNetworksArgs {
     /// The firewall whose networks to list.
     ///
-    /// Its full name, `//scratch.origincloudapis.eu/projects/{project}/zones/{zone}/firewalls/{firewall}`; not a relative name or an id.
+    /// Its id, completed from the profile's defaults, or its full name, `//scratch.origincloudapis.eu/projects/{project}/zones/{zone}/firewalls/{firewall}`. A resource of another scope takes its full name.
     #[arg(long = "firewall", value_name = "NAME")]
     pub firewall: String,
     /// Only the networks this person owns, of a service no package declares.
@@ -1542,7 +1548,9 @@ async fn list_networks(
     ctx: &Context<'_>,
     args: ListNetworksArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
     let firewall = reference(
+        &names,
         &["projects/{project}/zones/{zone}/firewalls/{firewall}"],
         &["scratch"],
         "--firewall",

@@ -829,7 +829,7 @@ pub struct CreateRecordSetArgs {
     pub basic_json: Option<JsonArg<::origincloud_dns::v1beta1::BasicRecordData>>,
     #[arg(
         long = "alias",
-        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`; not a relative name or an id.\n\nA value with a comma in it goes through `--alias-json` too.\n\nOne of `--value`, `--alias`: give exactly one.",
+        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--alias-json` too.\n\nOne of `--value`, `--alias`: give exactly one.",
         help = "The address of a platform resource, followed as it changes, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_alias_record_data(text, "--alias-json"),
@@ -889,6 +889,7 @@ async fn create_record_set(
     if let Some(item) = &mut alias {
         if !item.floating_ip.is_empty() {
             item.floating_ip = reference(
+                &names,
                 &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
                 &["network"],
                 "--alias floating_ip",
@@ -1011,7 +1012,7 @@ pub struct UpdateRecordSetArgs {
     pub basic_json: Option<JsonArg<::origincloud_dns::v1beta1::BasicRecordData>>,
     #[arg(
         long = "alias",
-        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`; not a relative name or an id.\n\nA value with a comma in it goes through `--alias-json` too.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.",
+        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--alias-json` too.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.",
         help = "The address of a platform resource, followed as it changes, as KEY=VALUE pairs; replaced whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_alias_record_data(text, "--alias-json"),
@@ -1105,6 +1106,7 @@ async fn update_record_set(
     if let Some(item) = &mut alias {
         if !item.floating_ip.is_empty() {
             item.floating_ip = reference(
+                &names,
                 &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
                 &["network"],
                 "--alias floating_ip",
@@ -1297,6 +1299,7 @@ async fn batch_change_record_sets(
         .deletion
         .iter()
         .map(|v| reference(
+            &names,
             &["projects/{project}/hostedZones/{hosted_zone}/recordSets/{record_set}"],
             &["dns"],
             "--deletion",
@@ -1427,7 +1430,7 @@ pub struct ListVpcAttachmentsArgs {
     /// Only the attachments to this VPC, by its full name; every VPC's when
     /// left empty.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: Option<String>,
 }
@@ -1453,6 +1456,7 @@ async fn list_vpc_attachments(
     let vpc = match args.vpc.as_deref() {
         Some(v) => {
             reference(
+                &names,
                 &["projects/{project}/regions/{region}/vpcs/{vpc}"],
                 &["network"],
                 "--vpc",
@@ -1530,7 +1534,7 @@ pub struct CreateVpcAttachmentArgs {
     pub hosted_zone: Option<String>,
     /// The full name of the VPC the zone answers in, in the zone's project.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`; not a relative name or an id.
+    /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
     /// A UUID; a repeat with the same id within a day returns the attachment
@@ -1559,6 +1563,7 @@ async fn create_vpc_attachment(
         )?;
     let parent = names.name("projects/{project}/hostedZones/{hosted_zone}")?;
     let vpc = reference(
+        &names,
         &["projects/{project}/regions/{region}/vpcs/{vpc}"],
         &["network"],
         "--vpc",
