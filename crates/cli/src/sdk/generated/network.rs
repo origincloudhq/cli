@@ -5661,7 +5661,7 @@ pub struct CreateRouteArgs {
     ///
     /// One of `--internet-gateway`, `--nat-gateway`, `--vpn-gateway`: give exactly one.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`; not a relative name or an id.
+    /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "vpn-gateway", value_name = "NAME")]
     pub vpn_gateway: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
@@ -5724,6 +5724,7 @@ async fn create_route(
         .vpn_gateway
         .as_deref()
         .map(|v| reference(
+            &names,
             &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
             &["network"],
             "--vpn-gateway",
@@ -9018,14 +9019,14 @@ pub struct CreateVpnConnectionArgs {
     /// The full name of the VPN gateway the tunnel ends at on the VPC's side,
     /// in the connection's zone and project.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "vpn-gateway", value_name = "NAME")]
     pub vpn_gateway: String,
     /// The full name of the customer gateway the tunnel ends at on your side,
     /// of the same project, in the zone's region. While a connection names it,
     /// the customer gateway can't be deleted.
     ///
-    /// Its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`; not a relative name or an id.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/customerGateways/{customer_gateway}`. A resource of another scope takes its full name.
     #[arg(long = "customer-gateway", value_name = "NAME")]
     pub customer_gateway: String,
     /// The tunnel's technology.
@@ -9069,12 +9070,14 @@ async fn create_vpn_connection(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     let parent = names.name("projects/{project}/zones/{zone}")?;
     let vpn_gateway = reference(
+        &names,
         &["projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}"],
         &["network"],
         "--vpn-gateway",
         args.vpn_gateway.as_str(),
     )?;
     let customer_gateway = reference(
+        &names,
         &["projects/{project}/regions/{region}/customerGateways/{customer_gateway}"],
         &["network"],
         "--customer-gateway",
