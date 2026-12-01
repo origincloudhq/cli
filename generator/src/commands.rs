@@ -199,6 +199,8 @@ impl Resource {
 struct Command {
     name: String,
     variant: String,
+    /// The type of its flags.
+    args: String,
     handler: String,
     doc: String,
     code: String,
@@ -350,12 +352,31 @@ pub fn generate(
         }
     }
 
+    // The commands written by hand, which no method stands behind.
+    for e in policy.extra_commands(service) {
+        if commands.iter().any(|c| c.name == e.name) {
+            return Err(anyhow::anyhow!(
+                "commands.toml's extra_command {} is the name of a generated command",
+                e.name
+            ));
+        }
+        commands.push(Command {
+            name: e.name.clone(),
+            variant: e.variant.clone(),
+            args: e.args.clone(),
+            handler: e.handler.clone(),
+            doc: e.help.clone(),
+            code: String::new(),
+            lists_zones: false,
+        });
+    }
+
     let mut code = String::new();
     code.push_str(
         "#[allow(unused_imports)]\n\
          use crate::sdk::runtime::{\n\
              api_error, deadline_after, deleted, duration, json, list_json, names_any, pace, passed,\n\
-             read_bytes_file, read_value_file, reference, shown_once, success, tags, wait, wait_for,\n\
+             read_bytes_file, read_value_file, reference, shown_once, shown_once_or, success, tags, wait, wait_for,\n\
              waited, waiting, zones,\n\
              ConfirmedClient, ByteSink, SecretFile, streamed,\n\
              Context, Listing, ReadClient, OPERATION,\n\
@@ -380,12 +401,12 @@ pub fn generate(
             .join("\n\n");
         writeln!(
             code,
-            "    #[command(name = {:?}, about = {:?}, long_about = {:?})]\n    {}({}Args),",
+            "    #[command(name = {:?}, about = {:?}, long_about = {:?})]\n    {}({}),",
             c.name,
             docs::summary(&c.doc),
             long,
             c.variant,
-            c.variant
+            c.args
         )?;
     }
     code.push_str("}\n\n");
@@ -2923,11 +2944,29 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 tail.push_str("wait(ctx, &mut operation).await?;\n");
                 tail.push_str(&done());
             } else {
-                let _ = writeln!(
-                    tail,
-                    "let result = wait(ctx, &mut operation).await?;\njson(&result, {:?})",
-                    r.full_name()
-                );
+                tail.push_str("let result = wait(ctx, &mut operation).await?;\n");
+                // A secret the finished operation's result carries this
+                // once is said so, beside the result.
+                for entry in cx.policy.shown_once(cx.own, m.name()) {
+                    let field = r
+                        .get_field_by_name(&entry.field)
+                        .filter(|f| f.kind() == Kind::String && !f.is_list())
+                        .ok_or_else(|| {
+                            format!(
+                                "commands.toml's shown_once names {}, which isn't a string of \
+                                 its operation's result",
+                                entry.field
+                            )
+                        })?;
+                    let _ = writeln!(
+                        tail,
+                        "shown_once_or(&result.{}, {:?}, {:?});",
+                        ident(field.name()),
+                        entry.notice,
+                        entry.when_empty.as_deref().unwrap_or_default()
+                    );
+                }
+                let _ = writeln!(tail, "json(&result, {:?})", r.full_name());
             }
         }
         (None, Some(items)) => {
@@ -3112,11 +3151,11 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 .to_owned(),
         );
     }
-    let shown = tail.contains("shown_once(");
+    let shown = tail.contains("shown_once(") || tail.contains("shown_once_or(");
     if !shown && !cx.policy.shown_once(cx.own, m.name()).is_empty() {
         return Err(
             "commands.toml's shown_once is only for a method answering with its response, \
-             not a list, an operation or nothing"
+             or with an operation whose result holds the field, not a list or nothing"
                 .to_owned(),
         );
     }
@@ -3328,6 +3367,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     };
     Ok(Command {
         name: m.name().to_kebab_case(),
+        args: format!("{variant}Args"),
         variant,
         handler,
         doc,

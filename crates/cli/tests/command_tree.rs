@@ -322,6 +322,14 @@ fn it_names_the_method_of_every_generated_command() {
         .iter()
         .map(|g| g.as_str().unwrap())
         .collect();
+    // The commands of a generated group written by hand name no method.
+    let written: Vec<(&str, &str)> = table["extra_command"]
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|e| (e["service"].as_str().unwrap(), e["name"].as_str().unwrap()))
+        .collect();
     for command in &tree.commands {
         if hand_written.contains(&command.path[0].as_str()) {
             assert!(
@@ -329,7 +337,9 @@ fn it_names_the_method_of_every_generated_command() {
                 "the hand-written origin {} names a method",
                 command.path.join(" ")
             );
-        } else if command.path.len() > 1 {
+        } else if command.path.len() > 1
+            && !written.contains(&(command.path[0].as_str(), command.path[1].as_str()))
+        {
             assert!(
                 command.method.is_some(),
                 "the generated origin {} names no method",

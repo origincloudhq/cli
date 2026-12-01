@@ -16,11 +16,11 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{
-    extension, groups, methods, operation_groups, pattern_of_type, pool, MCP_TABLE, OPERATIONS,
-    TABLE,
+    extension, groups, methods, operation_groups, pattern_of_type, pool, starts_an_operation,
+    MCP_TABLE, OPERATIONS, TABLE,
 };
 use heck::{ToKebabCase, ToSnakeCase};
-use prost_reflect::Kind;
+use prost_reflect::{DescriptorPool, Kind, MessageDescriptor, MethodDescriptor};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -35,6 +35,8 @@ struct Table {
     service: Vec<Group>,
     #[serde(default)]
     no_command: Vec<NoCommand>,
+    #[serde(default)]
+    extra_command: Vec<ExtraCommand>,
     #[serde(default)]
     exclude: Vec<Entry>,
     /// From origincloudhq/mcp's table: `commands.toml` has none.
@@ -52,6 +54,14 @@ struct Table {
     also_names: Vec<AlsoNames>,
     #[serde(default)]
     view: Vec<View>,
+}
+
+/// A command of a generated group that no method stands behind.
+#[derive(Deserialize)]
+struct ExtraCommand {
+    service: String,
+    name: String,
+    why: String,
 }
 
 #[derive(Deserialize)]
@@ -237,10 +247,16 @@ fn every_generated_command_has_a_method() {
             .filter(|(g, _)| *g == name)
             .map(|(_, c)| c.as_str())
             .collect();
+        let written: BTreeSet<String> = table()
+            .extra_command
+            .into_iter()
+            .filter(|e| e.service == name)
+            .map(|e| e.name)
+            .collect();
         let extra: Vec<String> = group(&name)
             .get_subcommands()
             .map(|c| c.get_name().to_owned())
-            .filter(|c| !offered.contains(c.as_str()))
+            .filter(|c| !offered.contains(c.as_str()) && !written.contains(c))
             .collect();
         assert!(
             extra.is_empty(),
@@ -331,7 +347,25 @@ fn every_table_entry_names_a_method_and_a_field() {
             }
         }
     }
-    // A secret shown once, or written to a file, is a field of the response.
+    // A hand-written command of a generated group is in a service of the API,
+    // says why, and is a command of the group.
+    for e in &table.extra_command {
+        assert!(
+            groups.contains(&e.service),
+            "commands.toml's extra_command {} is of {}, which the API doesn't have",
+            e.name,
+            e.service
+        );
+        assert!(!e.why.trim().is_empty(), "{} says no why", e.name);
+        assert!(
+            group(&e.service).find_subcommand(&e.name).is_some(),
+            "commands.toml's extra_command {} isn't a command of origin {}",
+            e.name,
+            e.service
+        );
+    }
+    // A secret shown once, or written to a file, is a field of the response,
+    // or, for a method starting an operation, of the operation's result.
     for entry in table.shown_once.iter().chain(&table.to_file) {
         let (_, method) = methods
             .iter()
@@ -342,8 +376,13 @@ fn every_table_entry_names_a_method_and_a_field() {
                     entry.service, entry.method
                 )
             });
+        let response = if starts_an_operation(&pool, method) {
+            operation_result(&pool, method)
+        } else {
+            method.output()
+        };
         assert!(
-            method.output().get_field_by_name(&entry.field).is_some(),
+            response.get_field_by_name(&entry.field).is_some(),
             "commands.toml names {} {} {}, which its response doesn't have",
             entry.service,
             entry.method,
@@ -421,6 +460,22 @@ fn every_table_entry_names_a_method_and_a_field() {
         pattern_of_type(&pool, &entry.resource);
         assert!(!entry.why.trim().is_empty(), "{} says no why", entry.field);
     }
+}
+
+/// The message a method starting an operation results in, which its
+/// `google.longrunning.operation_info` names, in the method's package or in
+/// full.
+fn operation_result(pool: &DescriptorPool, method: &MethodDescriptor) -> MessageDescriptor {
+    let info = extension(pool, &method.options(), "google.longrunning.operation_info")
+        .expect("an operation's info");
+    let name = info
+        .get_field_by_name("response_type")
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .expect("a response type");
+    let package = method.parent_service().package_name().to_owned();
+    pool.get_message_by_name(&format!("{package}.{name}"))
+        .or_else(|| pool.get_message_by_name(&name))
+        .unwrap_or_else(|| panic!("no message {name}"))
 }
 
 /// An excluded field has no flag; a one-way field has one, and its command

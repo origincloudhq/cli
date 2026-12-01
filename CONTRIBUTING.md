@@ -187,6 +187,17 @@ name, fails generation, naming the method and the field: nothing is left
 out silently. So does a method answering with a file (`google.api.HttpBody`)
 rather than JSON, which no command prints yet.
 
+A command of a generated group that no method of the API stands behind is
+written by hand and named in `commands.toml`'s `extra_command`
+(`origin network render-vpn-connection-config`, in `src/sdk/vpn_config.rs`,
+renders the far end of a VPN connection from four reads): the generator gives
+the group's `Commands` a variant for it, and `run` calls its handler. The
+coverage test checks that each is a command of its group and says why it has no
+method. A secret the API returns once, in the result of an operation (the
+preshared key of `CreateVpnConnection` and `RotateVpnConnectionKey`), is a
+`shown_once` entry like a generated private key, with `when_empty` for the
+answer to a repeated request, which has none.
+
 Every delete needs `--yes`. A delete answering with nothing says it deleted
 the resource and that it can't be restored; one answering with the
 resource, whose service has an `Undelete{Resource}` (AIP-164's soft

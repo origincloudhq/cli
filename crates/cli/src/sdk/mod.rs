@@ -9,6 +9,7 @@
 pub(crate) mod credentials;
 mod nested;
 mod runtime;
+mod vpn_config;
 
 pub(crate) use runtime::{full_reference, read_value_file};
 
