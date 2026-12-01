@@ -1390,7 +1390,9 @@ pub struct SignArgs {
     /// exists, for example a token whose header names its key: the primary
     /// can change between reading it and signing. Refused with `BAD_REQUEST`
     /// for a version of another key or a destroyed version.
-    #[arg(long = "key-version")]
+    ///
+    /// Its id, completed with `--project`, `--region` and `--key`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}/versions/{version}`. A resource of another scope takes its full name.
+    #[arg(long = "key-version", value_name = "NAME")]
     pub key_version: Option<String>,
     /// Write the response's signature, byte for byte, to this file, or to standard output for `-`, instead of printing it in base64 with the rest of the response. The file is created readable by you alone; an existing file is refused unless `--overwrite` is given. For `-`, nothing else is printed.
     #[arg(long = "signature-out", value_name = "PATH")]
@@ -1422,10 +1424,22 @@ async fn sign(
             "key",
             args.key.as_str(),
         )?;
+    let key_version = match args.key_version.as_deref() {
+        Some(v) => {
+            reference(
+                &names.with_target("key", name.rsplit('/').next().unwrap_or_default()),
+                &["projects/{project}/regions/{region}/keys/{key}/versions/{version}"],
+                &["kms"],
+                "--key-version",
+                v,
+            )?
+        }
+        None => String::new(),
+    };
     let request = ::origincloud_kms::v1beta1::SignRequest {
         name,
         data: read_bytes_file(&args.data_file)?,
-        key_version: args.key_version.clone().unwrap_or_default(),
+        key_version,
     };
     let sink_signature_out = args
         .signature_out

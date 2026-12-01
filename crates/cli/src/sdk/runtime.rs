@@ -184,6 +184,7 @@ impl<'a> Context<'a> {
                 .filter_map(|(var, value)| value.map(|v| ((*var).to_owned(), v.to_owned())))
                 .collect(),
             learned: BTreeMap::new(),
+            target: None,
             defaults: [
                 profile("project", &self.profile.default_project),
                 profile("zone", &self.profile.default_zone),
@@ -324,6 +325,10 @@ pub struct Names {
     /// The defaults of `project`, `zone` and `region`, with where each came
     /// from.
     defaults: BTreeMap<String, (String, String)>,
+    /// The part the command's own target is the id of, once known
+    /// ([`Names::with_target`]): a reference to a child of the target
+    /// completes its id from it.
+    target: Option<String>,
 }
 
 /// The flag of a name part: `--project`.
@@ -419,7 +424,8 @@ pub fn full_reference(
 ///   or its relative name;
 /// - for a resource with parents, its id, completed with the parts of the
 ///   command's scope, `names` (`--project`, `--zone`, `--region`, or their
-///   defaults), when the type has one pattern on one service. A part that
+///   defaults) and its target (`Names::with_target`), when the type has
+///   one pattern on one service. A part that
 ///   can't be known is refused, naming its flag.
 ///
 /// Any other form is refused with the full name's form.
@@ -437,11 +443,11 @@ pub fn reference(
         bail!("{}", not_a_full_name(patterns, services, source, value));
     };
     let parts = variables(pattern);
-    // Only the parts of the command's scope can be completed.
-    if !parts[..parts.len().saturating_sub(1)]
-        .iter()
-        .all(|var| matches!(*var, "project" | "zone" | "region"))
-    {
+    // Only the parts of the command's scope, and its target, can be
+    // completed.
+    if !parts[..parts.len().saturating_sub(1)].iter().all(|var| {
+        matches!(*var, "project" | "zone" | "region") || names.target.as_deref() == Some(*var)
+    }) {
         bail!("{}", not_a_full_name(patterns, services, source, value));
     }
     if value.contains('/') {
@@ -541,6 +547,15 @@ impl Names {
     pub fn with_part(&self, var: &str, value: &str) -> Names {
         let mut names = self.clone();
         names.given.insert(var.to_owned(), value.to_owned());
+        names
+    }
+
+    /// The names with the command's own target, the part `var`, known to
+    /// be the id `id`: a reference to a child of the target (a key's
+    /// version, `--key-version` beside `--key`) completes its id with it.
+    pub fn with_target(&self, var: &str, id: &str) -> Names {
+        let mut names = self.with_part(var, id);
+        names.target = Some(var.to_owned());
         names
     }
 
@@ -1789,6 +1804,34 @@ mod tests {
         assert_eq!(
             reference(&n, &[VPC], NETWORK, "--vpc", "vpc-1").unwrap(),
             "//network.origincloudapis.eu/projects/default-project/regions/eu-central1/vpcs/vpc-1"
+        );
+    }
+
+    /// A reference to a child of the command's own target (a key's version
+    /// beside `--key`) completes its id with the target's id too.
+    #[test]
+    fn a_reference_completes_an_id_from_the_target() {
+        const VERSION: &str = "projects/{project}/regions/{region}/keys/{key}/versions/{version}";
+        const KMS: &[&str] = &["kms"];
+        let n = names(&[("project", Some("p")), ("region", Some("eu-central1"))]);
+        // Without the target, the key is a part that can't be known.
+        let err = reference(&n, &[VERSION], KMS, "--key-version", "3")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("is an id; give the resource's full name"),
+            "{err}"
+        );
+        let n = n.with_target("key", "k");
+        assert_eq!(
+            reference(&n, &[VERSION], KMS, "--key-version", "3").unwrap(),
+            "//kms.origincloudapis.eu/projects/p/regions/eu-central1/keys/k/versions/3"
+        );
+        // A full name stays as given, of another key too.
+        let other = "//kms.origincloudapis.eu/projects/p/regions/eu-central1/keys/o/versions/3";
+        assert_eq!(
+            reference(&n, &[VERSION], KMS, "--key-version", other).unwrap(),
+            other
         );
     }
 

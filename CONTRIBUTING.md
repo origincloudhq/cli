@@ -120,7 +120,9 @@ pattern with one variable, `roles/{role}`) takes its id or its relative
 name; a resource of one pattern on one service, whose parents are
 `{project}`, `{zone}` and `{region}` only, takes its id, completed from the
 command's scope like the target's (the region of `--zone` when there is
-no `--region`), refusing a part that can't be known, naming its flag; a
+no `--region`), refusing a part that can't be known, naming its flag, and
+a reference to a child of the command's own target, a key's version beside
+`--key` (`--key-version 3`), takes its id completed with the target's too; a
 full name is accepted as it is, and is the only form for anything else. The
 generator's help for the flag (`reference_doc`) says which, naming only the
 scope flags the command has (`completed_with`).
