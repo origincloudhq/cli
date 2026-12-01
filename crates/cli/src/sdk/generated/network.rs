@@ -109,7 +109,7 @@ pub enum Commands {
     #[command(
         name = "create-customer-gateway",
         about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both",
-        long_about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both. Refused with `INVALID_ARGUMENT` for an address in a private, shared, reserved or platform range, and for a key that isn't a WireGuard public key. The operation is done once the change is recorded."
+        long_about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both. Refused with `INVALID_ARGUMENT` for an address in a private, shared, reserved or platform range, for a key that isn't a WireGuard public key, and for a WireGuard port outside 1 to 65535 or without a key and an address. The operation is done once the change is recorded."
     )]
     CreateCustomerGateway(CreateCustomerGatewayArgs),
     #[command(
@@ -554,8 +554,8 @@ pub enum Commands {
     ListVpnConnections(ListVpnConnectionsArgs),
     #[command(
         name = "create-vpn-connection",
-        about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region",
-        long_about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region. Refused with `INVALID_ARGUMENT` when the customer gateway doesn't suit the type, and for remote prefixes that aren't allowed. The operation is done once the change is recorded."
+        about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region, ended on a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN connection holds",
+        long_about = "Creates a VPN connection between a VPN gateway of the zone and a customer gateway of the same project, in the zone's region, ended on a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN connection holds. Refused with `INVALID_ARGUMENT` when the customer gateway doesn't suit the type, for remote prefixes that aren't allowed, and for a floating IP held elsewhere. The operation is done once the change is recorded. The platform generates the connection's preshared key, and for `WIREGUARD` the gateway side's key pair; this response's `preSharedKey` is the only place the preshared key is ever shown."
     )]
     CreateVpnConnection(CreateVpnConnectionArgs),
     #[command(
@@ -565,9 +565,15 @@ pub enum Commands {
     )]
     UpdateVpnConnection(UpdateVpnConnectionArgs),
     #[command(
+        name = "rotate-vpn-connection-key",
+        about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too",
+        long_about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too. The response's `preSharedKey` is the only place the new key is ever shown; a caller that loses it rotates again. The previous key stops working once the operation is done. Needs `network.vpn_connection.rotate_key` on the connection."
+    )]
+    RotateVpnConnectionKey(RotateVpnConnectionKeyArgs),
+    #[command(
         name = "delete-vpn-connection",
         about = "Deletes a VPN connection",
-        long_about = "Deletes a VPN connection. Routes to its VPN gateway stay. The operation is done once the change is recorded."
+        long_about = "Deletes a VPN connection. Its floating IP stays allocated, and routes to its VPN gateway stay. The operation is done once the change is recorded."
     )]
     DeleteVpnConnection(DeleteVpnConnectionArgs),
     #[command(
@@ -584,8 +590,8 @@ pub enum Commands {
     ListVpnGateways(ListVpnGatewaysArgs),
     #[command(
         name = "create-vpn-gateway",
-        about = "Creates a VPN gateway in a VPC that has none, holding a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN gateway holds",
-        long_about = "Creates a VPN gateway in a VPC that has none, holding a floating IP of the same project and zone that has no association and that no NAT gateway or other VPN gateway holds. The operation is done once the change is recorded."
+        about = "Creates a VPN gateway in a VPC, in the zone of `parent`",
+        long_about = "Creates a VPN gateway in a VPC, in the zone of `parent`. A VPC may have several, up to the `max_vpn_gateways` quota. The operation is done once the change is recorded."
     )]
     CreateVpnGateway(CreateVpnGatewayArgs),
     #[command(
@@ -597,7 +603,7 @@ pub enum Commands {
     #[command(
         name = "delete-vpn-gateway",
         about = "Deletes a VPN gateway",
-        long_about = "Deletes a VPN gateway. Its floating IP stays allocated. Refused with `FAILED_PRECONDITION` while a VPN connection or a route names the gateway. The operation is done once the change is recorded."
+        long_about = "Deletes a VPN gateway. Refused with `FAILED_PRECONDITION` while a VPN connection or a route names the gateway. The operation is done once the change is recorded."
     )]
     DeleteVpnGateway(DeleteVpnGatewayArgs),
     #[command(
@@ -757,6 +763,9 @@ pub async fn run(
         Commands::ListVpnConnections(args) => list_vpn_connections(ctx, args).await,
         Commands::CreateVpnConnection(args) => create_vpn_connection(ctx, args).await,
         Commands::UpdateVpnConnection(args) => update_vpn_connection(ctx, args).await,
+        Commands::RotateVpnConnectionKey(args) => {
+            rotate_vpn_connection_key(ctx, args).await
+        }
         Commands::DeleteVpnConnection(args) => delete_vpn_connection(ctx, args).await,
         Commands::GetVpnGateway(args) => get_vpn_gateway(ctx, args).await,
         Commands::ListVpnGateways(args) => list_vpn_gateways(ctx, args).await,
@@ -2145,6 +2154,15 @@ pub struct CreateCustomerGatewayArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// The UDP port the device's WireGuard listens on, 1 to 65535: its
+    /// `ListenPort`. Only with `--wireguard-public-key` and `--ip-address`; none
+    /// of them can be added later. With it, the VPN gateway starts the tunnel
+    /// too, also after it moves to another host. Without it, only the device
+    /// starts it: after a move, the tunnel is down until the device's
+    /// next handshake, about 15 seconds after it sends traffic that gets no
+    /// answer, otherwise up to about 2 minutes. 0 or unset: not set.
+    #[arg(long = "wireguard-port")]
+    pub wireguard_port: Option<i32>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of creating a second customer gateway. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2168,6 +2186,7 @@ async fn create_customer_gateway(
         wireguard_public_key: args.wireguard_public_key.clone().unwrap_or_default(),
         display_name: args.display_name.clone().unwrap_or_default(),
         tags: tags(&args.tag),
+        wireguard_port: args.wireguard_port.unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_network::v1beta1::CreateCustomerGatewayRequest {
@@ -9037,8 +9056,10 @@ pub struct CreateVpnConnectionArgs {
     /// `198.51.100.0/24`. Only IPv4 prefixes are supported so far: an IPv6 prefix
     /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
     /// IPv4 range, another prefix of the list, or a prefix of another
-    /// connection of the same VPN gateway, and may not be the default route
-    /// (an all-zero address with prefix length 0).
+    /// connection of any VPN gateway of the VPC, and may not be the default route
+    /// (an all-zero address with prefix length 0) or either half of it (the
+    /// lower or the upper half of the IPv4 space, prefix length 1), which the
+    /// VPC's internet routing holds.
     ///
     /// Repeat for more.
     #[arg(long = "remote-prefix", required = true)]
@@ -9053,8 +9074,18 @@ pub struct CreateVpnConnectionArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// The full name of the floating IP the tunnel ends on, the connection's
+    /// public address, of the same project and in the VPN gateway's zone.
+    /// While the connection holds it, the floating IP can be neither
+    /// associated with a network interface, nor a NAT gateway's, nor
+    /// released. It stays allocated when the connection is deleted.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.
+    #[arg(long = "floating-ip", value_name = "NAME")]
+    pub floating_ip: String,
     /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of creating a second VPN connection. One is generated when not given.
+    /// operation, without the preshared key, instead of creating a second VPN
+    /// connection. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
@@ -9083,6 +9114,13 @@ async fn create_vpn_connection(
         "--customer-gateway",
         args.customer_gateway.as_str(),
     )?;
+    let floating_ip = reference(
+        &names,
+        &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
+        &["network"],
+        "--floating-ip",
+        args.floating_ip.as_str(),
+    )?;
     let vpn_connection = ::origincloud_network::v1beta1::VpnConnection {
         vpn_gateway,
         customer_gateway,
@@ -9099,6 +9137,7 @@ async fn create_vpn_connection(
             )
             .map_or(0, |v| v as i32),
         tags: tags(&args.tag),
+        floating_ip,
         ..::core::default::Default::default()
     };
     let request = ::origincloud_network::v1beta1::CreateVpnConnectionRequest {
@@ -9156,8 +9195,10 @@ pub struct UpdateVpnConnectionArgs {
     /// `198.51.100.0/24`. Only IPv4 prefixes are supported so far: an IPv6 prefix
     /// is refused with `INVALID_ARGUMENT`. A prefix may not overlap the VPC's
     /// IPv4 range, another prefix of the list, or a prefix of another
-    /// connection of the same VPN gateway, and may not be the default route
-    /// (an all-zero address with prefix length 0).
+    /// connection of any VPN gateway of the VPC, and may not be the default route
+    /// (an all-zero address with prefix length 0) or either half of it (the
+    /// lower or the upper half of the IPv4 space, prefix length 1), which the
+    /// VPC's internet routing holds.
     ///
     /// Repeat for more. Replaces all of them, so give every one to keep; left as they are when not given.
     #[arg(long = "remote-prefix")]
@@ -9253,6 +9294,75 @@ async fn call_update_vpn_connection(
 > {
     ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
         .update_vpn_connection(request)
+        .await
+}
+/// The flags of `rotate-vpn-connection-key`.
+#[derive(clap::Args, Debug)]
+pub struct RotateVpnConnectionKeyArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The VPN connection whose key to rotate.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`, or its relative name, `projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}`.
+    #[arg(long = "vpn-connection", value_name = "VPN_CONNECTION")]
+    pub vpn_connection: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation, without the key, instead of rotating it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn rotate_vpn_connection_key(
+    ctx: &Context<'_>,
+    args: RotateVpnConnectionKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            Some(args.vpn_connection.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/vpnConnections/{vpn_connection}"],
+            &["network"],
+            "vpn-connection",
+            args.vpn_connection.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::RotateVpnConnectionKeyRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_rotate_vpn_connection_key(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpnConnection")
+}
+async fn call_rotate_vpn_connection_key(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::RotateVpnConnectionKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnConnection>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpnConnectionClient::new(client.sdk())
+        .rotate_vpn_connection_key(request)
         .await
 }
 /// The flags of `delete-vpn-connection`.
@@ -9512,19 +9622,11 @@ pub struct CreateVpnGatewayArgs {
     #[arg(long = "zone", value_name = "ZONE")]
     pub zone: Option<String>,
     /// The full name of the VPC the gateway serves, of the same project, in
-    /// the zone's region. A VPC has at most one VPN gateway.
+    /// the zone's region. A VPC may have several VPN gateways.
     ///
     /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
     #[arg(long = "vpc", value_name = "NAME")]
     pub vpc: String,
-    /// The full name of the floating IP the tunnels use as the gateway's
-    /// public address, of the same project and zone. While the gateway holds
-    /// it, the floating IP can be neither associated with a network interface
-    /// nor deleted. It stays allocated when the gateway is deleted.
-    ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.
-    #[arg(long = "floating-ip", value_name = "NAME")]
-    pub floating_ip: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
     /// console shows.
     ///
@@ -9554,16 +9656,8 @@ async fn create_vpn_gateway(
         "--vpc",
         args.vpc.as_str(),
     )?;
-    let floating_ip = reference(
-        &names,
-        &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
-        &["network"],
-        "--floating-ip",
-        args.floating_ip.as_str(),
-    )?;
     let vpn_gateway = ::origincloud_network::v1beta1::VpnGateway {
         vpc,
-        floating_ip,
         tags: tags(&args.tag),
         ..::core::default::Default::default()
     };

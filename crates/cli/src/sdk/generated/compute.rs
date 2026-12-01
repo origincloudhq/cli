@@ -119,6 +119,18 @@ pub enum Commands {
     )]
     StopInstance(StopInstanceArgs),
     #[command(
+        name = "get-instance-user-data",
+        about = "Returns an instance's user data: what cloud-init in the guest reads at its first boot, as the launch or the last `SetInstanceUserData` gave it, and empty for an instance without any",
+        long_about = "Returns an instance's user data: what cloud-init in the guest reads at its first boot, as the launch or the last `SetInstanceUserData` gave it, and empty for an instance without any. Needs `compute.instance.get_user_data` on the instance; no other method shows user data, and `compute.instance.get` doesn't include it."
+    )]
+    GetInstanceUserData(GetInstanceUserDataArgs),
+    #[command(
+        name = "set-instance-user-data",
+        about = "Replaces an instance's user data, or removes it when `--user-data-file` is empty",
+        long_about = "Replaces an instance's user data, or removes it when `--user-data-file` is empty. Only a `STOPPED` instance's user data changes; any other state is refused with `FAILED_PRECONDITION`. The guest is served the new user data from its next start, but cloud-init runs most of it, such as a script, `packages` and `runcmd`, only once per instance, at its first boot. Needs `compute.instance.set_user_data` on the instance and, for an instance that runs as a service account, `iam.service_account.act_as` on the organization as well: user data runs as root, which can use the account's credentials. The operation is done once the change is recorded, and resolves to the instance, which doesn't show its user data."
+    )]
+    SetInstanceUserData(SetInstanceUserDataArgs),
+    #[command(
         name = "get-key-pair",
         about = "Returns a key pair, its public key only",
         long_about = "Returns a key pair, its public key only."
@@ -268,6 +280,8 @@ pub async fn run(
         Commands::DeleteInstance(args) => delete_instance(ctx, args).await,
         Commands::StartInstance(args) => start_instance(ctx, args).await,
         Commands::StopInstance(args) => stop_instance(ctx, args).await,
+        Commands::GetInstanceUserData(args) => get_instance_user_data(ctx, args).await,
+        Commands::SetInstanceUserData(args) => set_instance_user_data(ctx, args).await,
         Commands::GetKeyPair(args) => get_key_pair(ctx, args).await,
         Commands::ListKeyPairs(args) => list_key_pairs(ctx, args).await,
         Commands::CreateKeyPair(args) => create_key_pair(ctx, args).await,
@@ -1377,7 +1391,7 @@ pub struct LaunchInstanceArgs {
     pub zone: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the instance to launch, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data_partial(
@@ -1992,6 +2006,171 @@ async fn call_stop_instance(
         .stop_instance(request)
         .await
 }
+/// The flags of `get-instance-user-data`.
+#[derive(clap::Args, Debug)]
+pub struct GetInstanceUserDataArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The user data to return,
+    /// `projects/{project}/zones/{zone}/instances/{instance}/userData`.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/userData`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/userData`.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: String,
+    /// Write the response's user data, byte for byte, to this file, or to standard output for `-`, instead of printing it in base64 with the rest of the response. The file is created readable by you alone; an existing file is refused unless `--overwrite` is given. For `-`, nothing else is printed.
+    #[arg(long = "user-data-out", value_name = "PATH")]
+    pub user_data_out: Option<::std::path::PathBuf>,
+    /// Replace a file `--user-data-out` names when it exists, once the response is in.
+    #[arg(long = "overwrite")]
+    pub overwrite: bool,
+}
+async fn get_instance_user_data(
+    ctx: &Context<'_>,
+    args: GetInstanceUserDataArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/instances/{instance}/userData"],
+            &["compute"],
+            "instance",
+            Some(args.instance.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/instances/{instance}/userData"],
+            &["compute"],
+            "instance",
+            args.instance.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::GetInstanceUserDataRequest {
+        name,
+    };
+    let sink_user_data_out = args
+        .user_data_out
+        .as_deref()
+        .map(|path| ByteSink::claim(path, args.overwrite, "user-data-out"))
+        .transpose()?;
+    let client = ctx.client()?;
+    let response = call_get_instance_user_data(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut response = response;
+    let mut streamed_out = false;
+    if let Some(sink) = sink_user_data_out {
+        streamed_out |= sink.is_stdout();
+        sink.write(
+            &::std::mem::take(&mut response.user_data),
+            "the user data",
+            &response.name,
+        )?;
+    }
+    if streamed_out {
+        return Ok(streamed());
+    }
+    json(&response, "origincloud.compute.v1beta1.InstanceUserData")
+}
+async fn call_get_instance_user_data(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::GetInstanceUserDataRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::InstanceUserData,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::InstanceClient::new(client.sdk())
+        .get_instance_user_data(request)
+        .await
+}
+/// The flags of `set-instance-user-data`.
+#[derive(clap::Args, Debug)]
+pub struct SetInstanceUserDataArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The user data to replace,
+    /// `projects/{project}/zones/{zone}/instances/{instance}/userData`.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/userData`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/userData`.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: String,
+    /// The new user data, at most 16384 bytes once decoded; larger is refused
+    /// with `INVALID_ARGUMENT`. Empty removes the instance's user data. Any
+    /// format cloud-init accepts, such as `#cloud-config`, a `#!` script, MIME
+    /// multipart or gzip; nothing but its size is checked.
+    ///
+    /// Read from the file at the path, or from standard input with `-`, byte for byte.
+    #[arg(long = "user-data-file", value_name = "PATH")]
+    pub user_data_file: Option<String>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the user data again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn set_instance_user_data(
+    ctx: &Context<'_>,
+    args: SetInstanceUserDataArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/instances/{instance}/userData"],
+            &["compute"],
+            "instance",
+            Some(args.instance.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/instances/{instance}/userData"],
+            &["compute"],
+            "instance",
+            args.instance.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::SetInstanceUserDataRequest {
+        name,
+        user_data: args
+            .user_data_file
+            .as_deref()
+            .map(read_bytes_file)
+            .transpose()?
+            .unwrap_or_default(),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_set_instance_user_data(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.compute.v1beta1.Instance")
+}
+async fn call_set_instance_user_data(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::SetInstanceUserDataRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_compute::v1beta1::Instance>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::InstanceClient::new(client.sdk())
+        .set_instance_user_data(request)
+        .await
+}
 /// The flags of `get-key-pair`.
 #[derive(clap::Args, Debug)]
 pub struct GetKeyPairArgs {
@@ -2469,7 +2648,7 @@ pub struct CreateLaunchTemplateArgs {
     pub project: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the version this shows, `version`: the default version's unless the name named another, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -2766,7 +2945,7 @@ pub struct CreateLaunchTemplateVersionArgs {
     pub launch_template: String,
     #[arg(
         long = "launch-template-data",
-        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The new version's recipe, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -3877,7 +4056,13 @@ fn parse_launch_template_data(
                             "service_account",
                             "shutdown_behavior",
                         ],
-                        &["boot_volume", "tags", "network_interfaces", "local_disks"],
+                        &[
+                            "boot_volume",
+                            "tags",
+                            "network_interfaces",
+                            "local_disks",
+                            "user_data",
+                        ],
                         json_flag,
                     ),
                 );
@@ -3936,7 +4121,13 @@ fn parse_launch_template_data_partial(
                             "service_account",
                             "shutdown_behavior",
                         ],
-                        &["boot_volume", "tags", "network_interfaces", "local_disks"],
+                        &[
+                            "boot_volume",
+                            "tags",
+                            "network_interfaces",
+                            "local_disks",
+                            "user_data",
+                        ],
                         json_flag,
                     ),
                 );
