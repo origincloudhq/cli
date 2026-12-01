@@ -109,7 +109,7 @@ pub enum Commands {
     #[command(
         name = "create-customer-gateway",
         about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both",
-        long_about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both. Refused with `INVALID_ARGUMENT` for an address in a private, shared, reserved or platform range, and for a key that isn't a WireGuard public key. The operation is done once the change is recorded."
+        long_about = "Creates a customer gateway with a public IPv4 address, a WireGuard public key, or both. Refused with `INVALID_ARGUMENT` for an address in a private, shared, reserved or platform range, for a key that isn't a WireGuard public key, and for a WireGuard port outside 1 to 65535 or without a key and an address. The operation is done once the change is recorded."
     )]
     CreateCustomerGateway(CreateCustomerGatewayArgs),
     #[command(
@@ -2154,6 +2154,15 @@ pub struct CreateCustomerGatewayArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// The UDP port the device's WireGuard listens on, 1 to 65535: its
+    /// `ListenPort`. Only with `--wireguard-public-key` and `--ip-address`; none
+    /// of them can be added later. With it, the VPN gateway starts the tunnel
+    /// too, also after it moves to another host. Without it, only the device
+    /// starts it: after a move, the tunnel is down until the device's
+    /// next handshake, about 15 seconds after it sends traffic that gets no
+    /// answer, otherwise up to about 2 minutes. 0 or unset: not set.
+    #[arg(long = "wireguard-port")]
+    pub wireguard_port: Option<i32>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of creating a second customer gateway. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2177,6 +2186,7 @@ async fn create_customer_gateway(
         wireguard_public_key: args.wireguard_public_key.clone().unwrap_or_default(),
         display_name: args.display_name.clone().unwrap_or_default(),
         tags: tags(&args.tag),
+        wireguard_port: args.wireguard_port.unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_network::v1beta1::CreateCustomerGatewayRequest {
