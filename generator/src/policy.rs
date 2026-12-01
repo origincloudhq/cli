@@ -37,6 +37,11 @@ pub struct Policy {
     /// Methods left without a command.
     #[serde(default)]
     pub no_command: Vec<NoCommand>,
+    /// Commands of a generated group that are written by hand, because they
+    /// call no method of the API: they read what the API serves and make
+    /// something of it.
+    #[serde(default)]
+    pub extra_command: Vec<ExtraCommand>,
     /// Fields left out of a method's command.
     #[serde(default)]
     pub exclude: Vec<Exclusion>,
@@ -242,6 +247,30 @@ pub struct OneWay {
     pub consequence: String,
 }
 
+/// A command of a generated group that no method of the API stands behind:
+/// the group's `Commands` has a variant for it, and `run` hands it to
+/// `handler`, which is written by hand.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraCommand {
+    /// The service whose group has the command, such as `network`.
+    pub service: String,
+    /// The command's name, in kebab case.
+    pub name: String,
+    /// The `Commands` variant, in camel case.
+    pub variant: String,
+    /// The path of the type of its flags, a `clap::Args`.
+    pub args: String,
+    /// The path of its function, `async fn(&Context, Args) ->
+    /// anyhow::Result<Box<dyn SerializableOutput>>`.
+    pub handler: String,
+    /// Its help: a summary, a blank line and what more it says.
+    pub help: String,
+    /// Why it isn't a method of the API's.
+    #[allow(dead_code)]
+    pub why: String,
+}
+
 /// A field of a method's response holding a secret the API returns in that
 /// response alone, such as a generated private key: the command says so on
 /// standard error when the response carries one.
@@ -255,6 +284,11 @@ pub struct ShownOnce {
     /// What standard error says: that it can't be had again, and how to
     /// keep it.
     pub notice: String,
+    /// What standard error says when the field is empty, as it is in the
+    /// answer to a repeated request: that the secret isn't there, and why.
+    /// Only for a method answering with an operation.
+    #[serde(default)]
+    pub when_empty: Option<String>,
 }
 
 /// A string field of a method's response holding a secret the API returns
@@ -541,6 +575,14 @@ impl Policy {
         self.exclusive
             .iter()
             .filter(|e| e.service == service && e.method == method)
+            .collect()
+    }
+
+    /// The hand-written commands of `service`'s group.
+    pub fn extra_commands(&self, service: &str) -> Vec<&ExtraCommand> {
+        self.extra_command
+            .iter()
+            .filter(|e| e.service == service)
             .collect()
     }
 

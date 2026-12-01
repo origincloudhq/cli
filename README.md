@@ -247,6 +247,20 @@ command restores it, and prints the deleted resource.
 key it generates as `privateKey`, which the API returns this once, and says
 so on standard error: save it, readable by you alone, such as with
 `origin compute create-key-pair | (umask 077; jq -r .privateKey > my-key)`.
+`origin network create-vpn-connection` and `rotate-vpn-connection-key` print
+the connection's preshared key as `preSharedKey`, which the API shows this
+once, in the answer to the request that created the connection or rotated its
+key, and say so on standard error: save it, and rotate the key for a new one
+if it is lost. `get-vpn-connection` and `list-vpn-connections` never show a
+key. A repeat of the request, with the same `--request-id`, is answered
+without it, and the command says that instead. `origin network
+render-vpn-connection-config --vpn-connection <connection> --device
+generic-ipsec|wireguard` writes the far end's configuration of a connection,
+the IKEv2 parameters of its `ipsec_profile` or a `wg-quick` file, from the
+connection, its floating IP, its customer gateway and its VPC's range: the
+preshared key is the placeholder `<PRESHARED_KEY>`, and so is the WireGuard
+private key of your device, `<WIREGUARD_PRIVATE_KEY>`. A device that isn't
+the connection's type is refused.
 `origin iam create-service-account-key` never prints the credentials file
 it creates: it writes it to the file `--credentials-file` names (see
 [A service account's credentials file](#a-service-accounts-credentials-file)).
@@ -258,7 +272,9 @@ A group per service of the API:
 - `origin compute`: instances, images, key pairs, volume attachments, launch
   templates, and the instance types and image families on offer.
 - `origin network`: VPCs, subnets, route tables and routes, ACLs, security
-  groups and their rules, internet and NAT gateways, floating IPs, network
+  groups and their rules, internet and NAT gateways, VPN gateways, customer
+  gateways and VPN connections (`rotate-vpn-connection-key`, and
+  `render-vpn-connection-config` for the far end), floating IPs, network
   interfaces and resolver policies, and the associations between them.
 - `origin pvs`: the persistent volume service's volumes, snapshots and
   storage classes.

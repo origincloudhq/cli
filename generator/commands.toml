@@ -125,6 +125,23 @@ Cases are an organization's (`--organization`) and may name one of its \
 projects. Every notification about a case goes to the contact email given \
 when it was opened."""
 
+# A command of a generated group that is written by hand, because no method of
+# the API stands behind it. `handler` is its function, `args` the type of its
+# flags (a `clap::Args`); `help` is its summary and, after a blank line, what
+# more it says. The coverage test fails when the group isn't a service of the
+# API.
+[[extra_command]]
+service = "network"
+name = "render-vpn-connection-config"
+variant = "RenderVpnConnectionConfig"
+args = "crate::sdk::vpn_config::RenderVpnConnectionConfigArgs"
+handler = "crate::sdk::vpn_config::run"
+help = """
+Writes the far end's configuration of a VPN connection, for the device at your side
+
+Reads the connection, its floating IP, its customer gateway and the VPC range its VPN gateway serves, and prints what the device is set up with, in every output format. `--device generic-ipsec` is the parameters of the IKEv2 tunnel of an `IPSEC` connection, with the algorithms of its `ipsec_profile`; `--device wireguard` is a `wg-quick` file of a `WIREGUARD` connection, with the gateway's public key, the connection's `wireguardEndpoint`, the VPC's range as `AllowedIPs`, and, when the customer gateway has a `wireguardPort`, the `ListenPort`. A device that isn't the connection's type is refused. The preshared key, which the API shows once, when the connection is created or its key rotated, is the placeholder `<PRESHARED_KEY>`, and the WireGuard private key of your device, which the platform never has, is `<WIREGUARD_PRIVATE_KEY>`: replace them."""
+why = "The configuration is made of the connection, its floating IP, its customer gateway and its VPC, which four methods answer; no method renders it."
+
 # A reference field that also takes the names of another resource type than
 # the one its definition declares: a `google.api.resource_reference` names
 # one type only. Its flag (or key) then takes a full name of either type,
@@ -513,6 +530,38 @@ once: the platform keeps only the public key. Save it now to a file only you \
 can read, such as by running it with `-o json` and piping the output through \
 `(umask 077; jq -r .privateKey > my-key)`. A lost key can't be fetched \
 again: delete the key pair and create another."""
+
+# The preshared key of a VPN connection is in the result of the operation that
+# created the connection or rotated its key, and nowhere else: a Get, a List,
+# a later GetOperation of the same operation and a retry with the same
+# `request_id` answer it empty.
+[[shown_once]]
+service = "network"
+method = "CreateVpnConnection"
+field = "pre_shared_key"
+notice = """
+`preSharedKey` holds the connection's preshared key, which the API shows this \
+once: it can't be read again. Save it now. A lost key is replaced with \
+`origin network rotate-vpn-connection-key`, which shows the new one the same \
+way."""
+when_empty = """
+The preshared key isn't shown: the API shows it only in the answer to the \
+request that created the connection, and this is a repeat of that request. It \
+can't be read again; `origin network rotate-vpn-connection-key` replaces it \
+with a new one, shown once."""
+
+[[shown_once]]
+service = "network"
+method = "RotateVpnConnectionKey"
+field = "pre_shared_key"
+notice = """
+`preSharedKey` holds the connection's new preshared key, which the API shows \
+this once: it can't be read again. Save it now, and put it on the far end: \
+the previous key stops working. A lost key is replaced by rotating again."""
+when_empty = """
+The preshared key isn't shown: the API shows it only in the answer to the \
+request that rotated it, and this is a repeat of that request. It can't be \
+read again; rotate the key again to get a new one, shown once."""
 
 # A string or bytes field of a method's response holding a secret, which the
 # command writes to a file rather than

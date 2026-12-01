@@ -4,9 +4,9 @@
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
     api_error, deadline_after, deleted, duration, json, list_json, names_any, pace,
-    passed, read_bytes_file, read_value_file, reference, shown_once, success, tags, wait,
-    wait_for, waited, waiting, zones, ConfirmedClient, ByteSink, SecretFile, streamed,
-    Context, Listing, ReadClient, OPERATION,
+    passed, read_bytes_file, read_value_file, reference, shown_once, shown_once_or,
+    success, tags, wait, wait_for, waited, waiting, zones, ConfirmedClient, ByteSink,
+    SecretFile, streamed, Context, Listing, ReadClient, OPERATION,
 };
 #[allow(unused_imports)]
 use crate::confirm;
@@ -618,6 +618,12 @@ pub enum Commands {
         long_about = "Waits until an operation is done or `--timeout` has passed, whichever comes first, and returns it as it is then. It only reads, so a client may repeat it after a transport error.\n\nThe operation is one an `origin network` command answered with, such as the one `--no-wait` prints. Without `--timeout`, the command waits until the operation is done; Ctrl-C stops the waiting, not the operation. It prints the operation, and exits with status 1 when the operation failed, or isn't done when `--timeout` passes."
     )]
     WaitOperation(WaitOperationArgs),
+    #[command(
+        name = "render-vpn-connection-config",
+        about = "Writes the far end's configuration of a VPN connection, for the device at your side",
+        long_about = "Writes the far end's configuration of a VPN connection, for the device at your side\n\nReads the connection, its floating IP, its customer gateway and the VPC range its VPN gateway serves, and prints what the device is set up with, in every output format. `--device generic-ipsec` is the parameters of the IKEv2 tunnel of an `IPSEC` connection, with the algorithms of its `ipsec_profile`; `--device wireguard` is a `wg-quick` file of a `WIREGUARD` connection, with the gateway's public key, the connection's `wireguardEndpoint`, the VPC's range as `AllowedIPs`, and, when the customer gateway has a `wireguardPort`, the `ListenPort`. A device that isn't the connection's type is refused. The preshared key, which the API shows once, when the connection is created or its key rotated, is the placeholder `<PRESHARED_KEY>`, and the WireGuard private key of your device, which the platform never has, is `<WIREGUARD_PRIVATE_KEY>`: replace them."
+    )]
+    RenderVpnConnectionConfig(crate::sdk::vpn_config::RenderVpnConnectionConfigArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -774,6 +780,9 @@ pub async fn run(
         Commands::DeleteVpnGateway(args) => delete_vpn_gateway(ctx, args).await,
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
+        Commands::RenderVpnConnectionConfig(args) => {
+            crate::sdk::vpn_config::run(ctx, args).await
+        }
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -9154,6 +9163,11 @@ async fn create_vpn_connection(
         return json(operation.raw(), OPERATION);
     }
     let result = wait(ctx, &mut operation).await?;
+    shown_once_or(
+        &result.pre_shared_key,
+        "`preSharedKey` holds the connection's preshared key, which the API shows this once: it can't be read again. Save it now. A lost key is replaced with `origin network rotate-vpn-connection-key`, which shows the new one the same way.",
+        "The preshared key isn't shown: the API shows it only in the answer to the request that created the connection, and this is a repeat of that request. It can't be read again; `origin network rotate-vpn-connection-key` replaces it with a new one, shown once.",
+    );
     json(&result, "origincloud.network.v1beta1.VpnConnection")
 }
 async fn call_create_vpn_connection(
@@ -9352,6 +9366,11 @@ async fn rotate_vpn_connection_key(
         return json(operation.raw(), OPERATION);
     }
     let result = wait(ctx, &mut operation).await?;
+    shown_once_or(
+        &result.pre_shared_key,
+        "`preSharedKey` holds the connection's new preshared key, which the API shows this once: it can't be read again. Save it now, and put it on the far end: the previous key stops working. A lost key is replaced by rotating again.",
+        "The preshared key isn't shown: the API shows it only in the answer to the request that rotated it, and this is a repeat of that request. It can't be read again; rotate the key again to get a new one, shown once.",
+    );
     json(&result, "origincloud.network.v1beta1.VpnConnection")
 }
 async fn call_rotate_vpn_connection_key(

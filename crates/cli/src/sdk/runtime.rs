@@ -1115,6 +1115,18 @@ pub fn shown_once(value: &str, notice: &str) {
     }
 }
 
+/// [`shown_once`] for the result of a finished operation, which says
+/// `when_empty`, when there is one, if the secret isn't there: the API
+/// answers a repeat of the request, or a later read of the operation,
+/// without it, and the output holds no copy to save.
+pub fn shown_once_or(value: &str, notice: &str, when_empty: &str) {
+    if !value.is_empty() {
+        eprintln!("{notice}");
+    } else if !when_empty.is_empty() {
+        eprintln!("{when_empty}");
+    }
+}
+
 /// The file a command writes a secret of its response to
 /// (`commands.toml`'s `to_file`), such as a service account key's
 /// credentials file, which the API returns this once: never standard
