@@ -65,6 +65,8 @@ tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
+# User data and other bytes given as base64 (`--user-data-base64`).
+base64.workspace = true
 # The human output formats: colour that turns itself off where it can't be
 # shown (`NO_COLOR`, a pipe, `--color`), and the width a table is laid out
 # to.
@@ -84,8 +86,6 @@ rustix = { version = "1.1.6", features = ["termios"] }
 test-services = ["dep:origincloud-scratch"]
 
 [dev-dependencies]
-# The credential tests write an unsigned JWT with an expiry in the past.
-base64.workspace = true
 fake-server.workspace = true
 # The credentials-file tests sign with a key made from a fixed scalar, as
 # the SDK reads it: a PKCS #8 P-256 key in PEM.

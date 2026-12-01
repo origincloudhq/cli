@@ -1097,6 +1097,102 @@ pub fn read_bytes_file(path: &str) -> anyhow::Result<Vec<u8>> {
     }
 }
 
+/// The bytes a flag taking a file, or standard input with `-`, names, read
+/// at most one byte past `max`, so that a huge file is never read whole just
+/// to be refused.
+fn read_bytes_limited(path: &str, max: usize, flag: &str) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let limit = max as u64 + 1;
+    if path == "-" {
+        std::io::stdin()
+            .take(limit)
+            .read_to_end(&mut bytes)
+            .context("reading standard input")?;
+    } else {
+        std::fs::File::open(path)
+            .and_then(|file| file.take(limit).read_to_end(&mut bytes))
+            .with_context(|| format!("reading {path}"))?;
+    }
+    check_size(bytes.len(), max, flag)?;
+    Ok(bytes)
+}
+
+fn check_size(len: usize, max: usize, flag: &str) -> anyhow::Result<()> {
+    if len > max {
+        bail!("{flag} holds more than {max} bytes, which is the most it takes");
+    }
+    Ok(())
+}
+
+/// The bytes of `--{flag}` (`file`) or `--{flag}-base64` (`base64`), at most
+/// `max` of them once decoded, as base64 for the JSON of a message; none when
+/// neither is given or the bytes are empty. Nothing of them is ever printed,
+/// not even in an error.
+pub fn bytes_shortcut_values(
+    file: Option<&str>,
+    base64: Option<&str>,
+    max: usize,
+    flag: &str,
+) -> anyhow::Result<Vec<String>> {
+    let bytes = match (file, base64) {
+        (Some(_), Some(_)) => bail!("give {flag} or {flag}-base64, not both"),
+        (Some(path), None) => read_bytes_limited(path, max, flag)?,
+        (None, Some(text)) => decode_bytes(text, max, &format!("{flag}-base64"))?,
+        (None, None) => return Ok(Vec::new()),
+    };
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        bytes,
+    )])
+}
+
+/// The bytes a request carries for a `bytes_arg` field: those of
+/// `--{flag}` or `--{flag}-base64`, or none for `--{remove}`.
+pub fn bytes_arg_value(
+    file: Option<&str>,
+    base64: Option<&str>,
+    remove: bool,
+    max: usize,
+    flag: &str,
+) -> anyhow::Result<Vec<u8>> {
+    match (file, base64, remove) {
+        (Some(path), None, false) => read_bytes_limited(path, max, flag),
+        (None, Some(text), false) => decode_bytes(text, max, &format!("{flag}-base64")),
+        (None, None, true) => Ok(Vec::new()),
+        _ => bail!("give exactly one of {flag}, {flag}-base64 and the flag that removes it"),
+    }
+}
+
+fn decode_bytes(text: &str, max: usize, flag: &str) -> anyhow::Result<Vec<u8>> {
+    // Before decoding: base64 is 4 characters for 3 bytes.
+    check_size(text.trim().len() / 4 * 3, max + 3, flag)?;
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, text.trim())
+        .map_err(|_| anyhow!("{flag} isn't valid base64"))?;
+    check_size(bytes.len(), max, flag)?;
+    Ok(bytes)
+}
+
+/// [`api_error`], and `hint` after the message when the API refused the
+/// request with `reason`.
+pub fn api_error_hinted(err: origincloud_core::Error, reason: &str, hint: &str) -> anyhow::Error {
+    let refused = err.api().is_some_and(|api| api.reason == reason);
+    let error = api_error(err);
+    if !refused {
+        return error;
+    }
+    match error.downcast::<Refused>() {
+        Ok(mut refused) => {
+            refused.description.push_str(&format!("\n{hint}"));
+            anyhow::Error::new(refused)
+        }
+        Err(error) => error,
+    }
+}
+
 /// What a file path names in a message: the file, or standard input for `-`.
 fn source_name(path: &str) -> &str {
     if path == "-" {
