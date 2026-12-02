@@ -54,7 +54,7 @@ use prost_reflect::{
 };
 
 use crate::docs::{self, Comments, Vocabulary};
-use crate::policy::{BytesIn, Policy};
+use crate::policy::{BytesArg, BytesIn, Policy};
 
 pub(crate) const OPERATION: &str = "google.longrunning.Operation";
 pub(crate) const EMPTY: &str = "google.protobuf.Empty";
@@ -375,7 +375,7 @@ pub fn generate(
     code.push_str(
         "#[allow(unused_imports)]\n\
          use crate::sdk::runtime::{\n\
-             api_error, deadline_after, deleted, duration, json, list_json, names_any, pace, passed,\n\
+             api_error, api_error_hinted, bytes_arg_value, bytes_shortcut_values, deadline_after, deleted, duration, json, list_json, names_any, pace, passed,\n\
              read_bytes_file, read_value_file, reference, shown_once, shown_once_or, success, tags, wait, wait_for,\n\
              waited, waiting, zones,\n\
              ConfirmedClient, ByteSink, SecretFile, streamed,\n\
@@ -2143,6 +2143,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     let mut target: Option<(String, String)> = None;
     let mut body_updates: Option<Vec<String>> = None;
     let mut one_way: Vec<OneWayUse> = Vec::new();
+    let mut precondition_hint: Option<String> = None;
     // The help of the fields of a time window, whose flags are made once
     // all of them are known.
     let mut window_docs: BTreeMap<String, String> = BTreeMap::new();
@@ -2186,6 +2187,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             b.vocabulary
                 .insert(field.name().to_owned(), file_long(&field));
         } else if let Some(entry) = cx.policy.bytes_in(cx.own, m.name(), field.name()) {
+            b.vocabulary
+                .insert(field.name().to_owned(), entry.flag.clone());
+        } else if let Some(entry) = cx.policy.bytes_arg(cx.own, m.name(), field.name()) {
             b.vocabulary
                 .insert(field.name().to_owned(), entry.flag.clone());
         } else if field.name() == "parent" && cx.policy.project_flag(cx.own, m.name(), "parent") {
@@ -2331,6 +2335,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                         &help(&comment(&f)),
                     )?;
                     inits.push(init(&ident(f.name()), &expr));
+                    shortcut_flags(cx, &mut b, m.name(), &path, &f, &ident(f.name()), &comment)?;
                 }
                 if let Some(entry) = cx.policy.one_way(cx.own, m.name(), &path) {
                     one_way.push(one_way_use(
@@ -2445,6 +2450,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             file_flag(&mut b, &field, &k, required, &doc)?
         } else if let Some(entry) = cx.policy.bytes_in(cx.own, m.name(), &name) {
             bytes_in_flag(&mut b, &field, &k, required, entry, &doc)?
+        } else if let Some(entry) = cx.policy.bytes_arg(cx.own, m.name(), &name) {
+            precondition_hint = Some(entry.precondition_hint.clone());
+            bytes_arg_flags(&mut b, &field, &k, entry, &doc)?
         } else if let Some(default) = cx.policy.default_value(cx.own, m.name(), &name) {
             if !matches!(k, Kind2::Enum(..)) {
                 return Err(format!(
@@ -2476,7 +2484,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                     .to_owned();
             }
         }
-        shortcut_flags(cx, &mut b, m.name(), &field, &fid, &comment)?;
+        shortcut_flags(cx, &mut b, m.name(), field.name(), &field, &fid, &comment)?;
         b.request.push(init(&fid, &expr));
         if let Some(entry) = cx.policy.one_way(cx.own, m.name(), &name) {
             one_way.push(one_way_use(&mut b, &field, &k, !required, entry)?);
@@ -2917,9 +2925,13 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             let inner = only_bytes(&field).expect("checked above");
             payload_out = Some((ident(field.name()), ident(inner.name()), entry.what.clone()));
         }
+        let mapped = match &precondition_hint {
+            Some(hint) => format!("|e| api_error_hinted(e, \"FAILED_PRECONDITION\", {hint:?})"),
+            None => "api_error".to_owned(),
+        };
         let _ = writeln!(
             call,
-            "let client = ctx.client()?;\nlet response = call_{handler}(&client, request).await.map_err(api_error)?;"
+            "let client = ctx.client()?;\nlet response = call_{handler}(&client, request).await.map_err({mapped})?;"
         );
     }
 
@@ -3559,6 +3571,80 @@ fn bytes_in_flag(
     ))
 }
 
+/// The flags of a top-level `bytes` field (`commands.toml`'s `bytes_arg`):
+/// `--{flag}` taking a path or `-`, `--{flag}-base64` taking the bytes as
+/// base64, and `--{remove}`, which empties the field. Exactly one is given,
+/// and the bytes may not be more than the entry's `max_bytes`. The
+/// expression is the bytes.
+fn bytes_arg_flags(
+    b: &mut Build,
+    field: &FieldDescriptor,
+    k: &Kind2,
+    entry: &BytesArg,
+    doc: &str,
+) -> Result<String, String> {
+    if !k.is_bytes() || matches!(k, Kind2::Optional(_)) {
+        return Err(format!(
+            "commands.toml's bytes_arg names {}, which isn't a bytes field",
+            field.full_name()
+        ));
+    }
+    let file = ident(&entry.flag.to_snake_case());
+    let base64 = format!("{file}_base64");
+    let remove = ident(&entry.remove.to_snake_case());
+    let others = |own: &str| {
+        let ids: Vec<String> = [&file, &base64, &remove]
+            .into_iter()
+            .filter(|i| i.as_str() != own)
+            .map(|i| format!("{:?}", arg_id(i)))
+            .collect();
+        ids.join(", ")
+    };
+    b.add_flag(Flag {
+        ident: file.clone(),
+        long: entry.flag.clone(),
+        doc: format!(
+            "{doc}\n\nRead from the file at the path, or from standard input with `-`, byte for \
+             byte. Give exactly one of `--{}`, `--{}-base64` and `--{}`.",
+            entry.flag, entry.flag, entry.remove
+        ),
+        ty: "Option<String>".to_owned(),
+        attrs: vec![
+            "value_name = \"PATH\"".to_owned(),
+            format!("conflicts_with_all = [{}]", others(&file)),
+            format!(
+                "required_unless_present_any = [{}]",
+                format!("{:?}, {:?}", arg_id(&base64), arg_id(&remove))
+            ),
+        ],
+    })?;
+    b.add_flag(Flag {
+        ident: base64.clone(),
+        long: format!("{}-base64", entry.flag),
+        doc: format!(
+            "The new bytes of `--{}`, as base64, at most {} bytes once decoded.",
+            entry.flag, entry.max_bytes
+        ),
+        ty: "Option<String>".to_owned(),
+        attrs: vec![
+            "value_name = \"BASE64\"".to_owned(),
+            format!("conflicts_with_all = [{}]", others(&base64)),
+        ],
+    })?;
+    b.add_flag(Flag {
+        ident: remove.clone(),
+        long: entry.remove.clone(),
+        doc: entry.remove_help.clone(),
+        ty: "bool".to_owned(),
+        attrs: vec![format!("conflicts_with_all = [{}]", others(&remove))],
+    })?;
+    Ok(format!(
+        "bytes_arg_value(args.{file}.as_deref(), args.{base64}.as_deref(), args.{remove}, {}, {:?})?",
+        entry.max_bytes,
+        format!("--{}", entry.flag)
+    ))
+}
+
 /// What the help of a `--{field}-file` flag says of its value: a `bytes`
 /// field's or a string's.
 fn read_from(bytes: bool) -> &'static str {
@@ -3920,11 +4006,12 @@ fn shortcut_flags(
     cx: &Cx<'_>,
     b: &mut Build,
     method: &str,
+    key: &str,
     field: &FieldDescriptor,
     var: &str,
     comment: &dyn Fn(&FieldDescriptor) -> String,
 ) -> Result<(), String> {
-    let entries = cx.policy.shortcuts(cx.own, method, field.name());
+    let entries = cx.policy.shortcuts(cx.own, method, key);
     if entries.is_empty() {
         return Ok(());
     }
@@ -3968,6 +4055,58 @@ fn shortcut_flags(
             at = next;
         }
         let leaf = leaf.ok_or_else(|| format!("[[shortcut]] {} has an empty path", entry.flag))?;
+        if let Some(max) = entry.bytes_max {
+            if leaf.kind() != Kind::Bytes || leaf.is_list() {
+                return Err(format!(
+                    "[[shortcut]] {}: {} isn't a bytes field",
+                    entry.flag, entry.path
+                ));
+            }
+            let file = ident(&entry.flag.replace('-', "_"));
+            let base64 = format!("{file}_base64");
+            let doc = docs::help(
+                &comment(&leaf),
+                &Vocabulary {
+                    flags: &b.vocabulary.clone(),
+                    fields: &cx.fields,
+                },
+            );
+            b.add_flag(Flag {
+                ident: file.clone(),
+                long: entry.flag.clone(),
+                doc: format!(
+                    "{doc}\n\nRead from the file at the path, or from standard input with `-`, \
+                     byte for byte; more than {max} bytes are refused before anything is sent. \
+                     Sets `{}` of `{source}`; giving `{}` there as well is refused.",
+                    entry.path, steps[0]
+                ),
+                ty: "Option<String>".to_owned(),
+                attrs: vec![
+                    "value_name = \"PATH\"".to_owned(),
+                    format!("conflicts_with = {:?}", arg_id(&base64)),
+                ],
+            })?;
+            b.add_flag(Flag {
+                ident: base64.clone(),
+                long: format!("{}-base64", entry.flag),
+                doc: format!(
+                    "`--{}` as base64 instead of a file, at most {max} bytes once decoded.",
+                    entry.flag
+                ),
+                ty: "Option<String>".to_owned(),
+                attrs: vec![
+                    "value_name = \"BASE64\"".to_owned(),
+                    format!("conflicts_with = {:?}", arg_id(&file)),
+                ],
+            })?;
+            uses.push(format!(
+                "Shortcut {{ flag: \"--{}\", path: {:?}, list: false, values: bytes_shortcut_values(args.{file}.as_deref(), args.{base64}.as_deref(), {max}, \"--{}\")? }}",
+                entry.flag,
+                json_path.join("."),
+                entry.flag
+            ));
+            continue;
+        }
         if leaf.kind() != Kind::String {
             return Err(format!(
                 "[[shortcut]] {}: {} isn't a string or a list of them",

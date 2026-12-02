@@ -402,6 +402,20 @@ every method of the API, with the API's own descriptions as help:
   `origin compute create-instance` instead to put an instance on network
   interfaces you created beforehand with `origin network
   create-network-interface`.
+- **User data.** `origin compute launch-instance`, `create-launch-template`
+  and `create-launch-template-version` take an instance's cloud-init user
+  data as `--user-data FILE` (a path, or `-` for standard input; the file's
+  bytes are sent as they are) or `--user-data-base64 STRING`, one of the two,
+  and refuse more than 16384 decoded bytes before sending anything.
+  `origin compute get-instance-user-data --instance i-1 --user-data-out -`
+  writes the user data, byte for byte, to standard output (or to a file
+  with `--user-data-out FILE`); without it the response is printed with
+  the bytes as base64. `origin compute set-instance-user-data --instance i-1`
+  takes exactly one of `--user-data FILE`, `--user-data-base64 STRING` and
+  `--remove`, waits for the operation like the other instance commands, and
+  says that the instance must be stopped when the API refuses with
+  `FAILED_PRECONDITION`. User data is never printed in an error, and the CLI
+  has no debug output that includes request bodies.
 - **Other flags.** Each other field of the request, and of the volume or
   snapshot it carries, is the flag of its name in kebab case: `size_gib` is
   `--size-gib`. Output-only fields aren't flags, and neither is a field the

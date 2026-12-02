@@ -695,6 +695,51 @@ field = "launch_template_data"
 flag = "security-group"
 path = "network_interfaces.spec.security_groups"
 
+# `--user-data` and `--user-data-base64` of every method that carries a
+# launch recipe: the recipe's `user_data` is bytes, which `--launch-template-data`
+# can't take but as base64 in JSON. A `bytes_max` makes the shortcut a
+# `bytes` field's: a file or standard input, or its base64, one of the two,
+# refused before anything is sent when more than that many bytes.
+[[shortcut]]
+service = "compute"
+method = "LaunchInstance"
+field = "launch_template_data"
+flag = "user-data"
+path = "user_data"
+bytes_max = 16384
+
+[[shortcut]]
+service = "compute"
+method = "CreateLaunchTemplate"
+field = "launch_template.launch_template_data"
+flag = "user-data"
+path = "user_data"
+bytes_max = 16384
+
+[[shortcut]]
+service = "compute"
+method = "CreateLaunchTemplateVersion"
+field = "launch_template_data"
+flag = "user-data"
+path = "user_data"
+bytes_max = 16384
+
+# A top-level `bytes` field a command takes from a file or standard input
+# (`--{flag}`), as base64 (`--{flag}-base64`), or empties (`--{remove}`):
+# exactly one of the three. More than `max_bytes` decoded bytes are refused
+# before anything is sent, and `precondition_hint` follows the API's message
+# when it refuses the request with `FAILED_PRECONDITION`.
+[[bytes_arg]]
+service = "compute"
+method = "SetInstanceUserData"
+field = "user_data"
+flag = "user-data"
+remove = "remove"
+remove_help = "Removes the instance's user data."
+max_bytes = 16384
+precondition_hint = "Only a stopped instance's user data changes: stop it with `origin compute stop-instance`, set the user data, then start it again."
+why = "The recipe's `--user-data` and this command's take the same forms, and the bytes are user data, which can hold secrets: an argument would be in the shell's history, so the flag takes a file, and an empty value is a separate, explicit `--remove`."
+
 # Fields of a request at most one of which can be set, by their paths from
 # the request, although the API doesn't make them a `oneof` (an existing
 # field can't join one without breaking the wire format): their flags are a
