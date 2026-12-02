@@ -68,13 +68,13 @@ pub enum Commands {
     #[command(
         name = "create-record-set",
         about = "Creates a record set",
-        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP outside the zone's project, or once the project's or organization's quota of record sets is used up. An alias to a Floating IP that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
+        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP or a load balancer outside the zone's project, an alias to a load balancer in a private zone, or once the project's or organization's quota of record sets is used up. An alias to a resource that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
     )]
     CreateRecordSet(CreateRecordSetArgs),
     #[command(
         name = "update-record-set",
-        about = "Replaces a record set's TTL or what it answers with: `--ttl`, `--value` or `--alias`, or `*`",
-        long_about = "Replaces a record set's TTL or what it answers with: `--ttl`, `--value` or `--alias`, or `*`. Naming one kind in `updateMask` replaces the kind the record set had. With `*`, a TTL left out keeps the record set's; naming `--ttl` without one sets the default, 300 seconds. Its name and type stay; another type is a new record set."
+        about = "Replaces a record set's TTL or what it answers with: `--ttl`, `--value` or `--alias-json`, or `*`",
+        long_about = "Replaces a record set's TTL or what it answers with: `--ttl`, `--value` or `--alias-json`, or `*`. Naming one kind in `updateMask` replaces the kind the record set had. With `*`, a TTL left out keeps the record set's; naming `--ttl` without one sets the default, 300 seconds. Its name and type stay; another type is a new record set."
     )]
     UpdateRecordSet(UpdateRecordSetArgs),
     #[command(
@@ -755,9 +755,7 @@ async fn call_list_record_sets(
     group(
         clap::ArgGroup::new(
             "data"
-        ).required(
-            true
-        ).multiple(false).args(["value", "basic_json", "alias", "alias_json"])
+        ).required(true).multiple(false).args(["value", "basic_json", "alias_json"])
     )
 )]
 pub struct CreateRecordSetArgs {
@@ -813,12 +811,12 @@ pub struct CreateRecordSetArgs {
     ///
     /// Repeat for more.
     ///
-    /// One of `--value`, `--alias`: give exactly one.
+    /// One of `--value`, `--alias-json`: give exactly one.
     #[arg(long = "value", conflicts_with = "basic_json")]
     pub value: Vec<String>,
     #[arg(
         long = "basic-json",
-        long_help = "Values of its own.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nOne of `--value`, `--alias`: give exactly one.",
+        long_help = "Values of its own.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nOne of `--value`, `--alias-json`: give exactly one.",
         help = "Basic as JSON; sent whole",
         value_name = "JSON",
         value_parser = |text:&str|json_arg::<::origincloud_dns::v1beta1::BasicRecordData>(
@@ -829,17 +827,8 @@ pub struct CreateRecordSetArgs {
     )]
     pub basic_json: Option<JsonArg<::origincloud_dns::v1beta1::BasicRecordData>>,
     #[arg(
-        long = "alias",
-        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--alias-json` too.\n\nOne of `--value`, `--alias`: give exactly one.",
-        help = "The address of a platform resource, followed as it changes, as KEY=VALUE pairs; sent whole",
-        value_name = "KEY=VALUE,...",
-        value_parser = |text:&str|parse_alias_record_data(text, "--alias-json"),
-        conflicts_with = "alias_json"
-    )]
-    pub alias: Option<Keyed<::origincloud_dns::v1beta1::AliasRecordData>>,
-    #[arg(
         long = "alias-json",
-        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. A resource name in it is a full name, `//{service}.origincloudapis.eu/{name}`, never a relative name or an id, as in its KEY=VALUE form. Instead of `--alias`.\n\nOne of `--value`, `--alias`: give exactly one.",
+        long_help = "The address of a platform resource, followed as it changes.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nOne of `--value`, `--alias-json`: give exactly one.",
         help = "Alias as JSON; sent whole",
         value_name = "JSON",
         value_parser = |text:&str|json_arg::<::origincloud_dns::v1beta1::AliasRecordData>(
@@ -883,21 +872,10 @@ async fn create_record_set(
             })
         }
     };
-    let mut alias = match args.alias_json {
+    let alias = match args.alias_json {
         Some(json) => Some(json.0),
-        None => args.alias.map(|keyed| { keyed.value }),
+        None => None,
     };
-    if let Some(item) = &mut alias {
-        if !item.floating_ip.is_empty() {
-            item.floating_ip = reference(
-                &names,
-                &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
-                &["network"],
-                "--alias floating_ip",
-                item.floating_ip.as_str(),
-            )?;
-        }
-    }
     #[allow(clippy::manual_map)]
     let data = if let Some(value) = basic {
         Some(::origincloud_dns::v1beta1::record_set::Data::Basic(value))
@@ -942,14 +920,14 @@ async fn call_create_record_set(
             "changes"
         ).required(
             true
-        ).multiple(true).args(["ttl", "value", "basic_json", "alias", "alias_json"])
+        ).multiple(true).args(["ttl", "value", "basic_json", "alias_json"])
     )
 )]
 #[command(
     group(
         clap::ArgGroup::new(
             "data"
-        ).multiple(false).args(["value", "basic_json", "alias", "alias_json"])
+        ).multiple(false).args(["value", "basic_json", "alias_json"])
     )
 )]
 pub struct UpdateRecordSetArgs {
@@ -996,12 +974,12 @@ pub struct UpdateRecordSetArgs {
     ///
     /// The list is replaced whole: give every value to keep. Left as it is when none of these is given.
     ///
-    /// One of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.
+    /// One of `--value`, `--alias-json`: give at most one. Setting it replaces whichever of them is set.
     #[arg(long = "value", conflicts_with = "basic_json")]
     pub value: Vec<String>,
     #[arg(
         long = "basic-json",
-        long_help = "Values of its own.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.",
+        long_help = "Values of its own.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias-json`: give at most one. Setting it replaces whichever of them is set.",
         help = "Basic as JSON; replaced whole",
         value_name = "JSON",
         value_parser = |text:&str|json_arg::<::origincloud_dns::v1beta1::BasicRecordData>(
@@ -1012,17 +990,8 @@ pub struct UpdateRecordSetArgs {
     )]
     pub basic_json: Option<JsonArg<::origincloud_dns::v1beta1::BasicRecordData>>,
     #[arg(
-        long = "alias",
-        long_help = "The address of a platform resource, followed as it changes.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`floating_ip`, required: The full name of the Floating IP whose address the record set answers with, in the zone's project. A Floating IP's address is an IPv4 address, so the record set is of type `A`; an `AAAA` alias is refused. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--alias-json` too.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.",
-        help = "The address of a platform resource, followed as it changes, as KEY=VALUE pairs; replaced whole",
-        value_name = "KEY=VALUE,...",
-        value_parser = |text:&str|parse_alias_record_data(text, "--alias-json"),
-        conflicts_with = "alias_json"
-    )]
-    pub alias: Option<Keyed<::origincloud_dns::v1beta1::AliasRecordData>>,
-    #[arg(
         long = "alias-json",
-        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. A resource name in it is a full name, `//{service}.origincloudapis.eu/{name}`, never a relative name or an id, as in its KEY=VALUE form. Instead of `--alias`.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias`: give at most one. Setting it replaces whichever of them is set.",
+        long_help = "The address of a platform resource, followed as it changes.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nIt is replaced whole: a key not given is reset. Left as it is when none of these is given.\n\nOne of `--value`, `--alias-json`: give at most one. Setting it replaces whichever of them is set.",
         help = "Alias as JSON; replaced whole",
         value_name = "JSON",
         value_parser = |text:&str|json_arg::<::origincloud_dns::v1beta1::AliasRecordData>(
@@ -1091,30 +1060,18 @@ async fn update_record_set(
             })
         }
     };
-    let mut alias = match args.alias_json {
+    let alias = match args.alias_json {
         Some(json) => {
-            notice_reset("--alias-json", "alias", &["floating_ip"], &json.1);
+            notice_reset(
+                "--alias-json",
+                "alias",
+                &["floating_ip", "load_balancer"],
+                &json.1,
+            );
             Some(json.0)
         }
-        None => {
-            args.alias
-                .map(|keyed| {
-                    notice_reset("--alias", "alias", &["floating_ip"], &keyed.given);
-                    keyed.value
-                })
-        }
+        None => None,
     };
-    if let Some(item) = &mut alias {
-        if !item.floating_ip.is_empty() {
-            item.floating_ip = reference(
-                &names,
-                &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
-                &["network"],
-                "--alias floating_ip",
-                item.floating_ip.as_str(),
-            )?;
-        }
-    }
     if let Some(value) = basic {
         record_set.data = Some(
             ::origincloud_dns::v1beta1::record_set::Data::Basic(value),
@@ -1696,29 +1653,5 @@ async fn call_delete_vpc_attachment(
         .delete_vpc_attachment(request)
         .await
 }
-/// A `::origincloud_dns::v1beta1::AliasRecordData` from its `KEY=VALUE,...` form; a key that is a field only the
-/// JSON form sets says so, naming `json_flag`.
-fn parse_alias_record_data(
-    text: &str,
-    json_flag: &str,
-) -> ::core::result::Result<Keyed<::origincloud_dns::v1beta1::AliasRecordData>, String> {
-    let pairs = key_values(text)?;
-    let mut out = <::origincloud_dns::v1beta1::AliasRecordData>::default();
-    for (key, value) in &pairs {
-        let value = value.as_str();
-        match key.as_str() {
-            "floating_ip" => out.floating_ip = value.to_owned(),
-            other => return Err(unknown_key(other, &["floating_ip"], &[], json_flag)),
-        }
-    }
-    required_keys(&pairs, &["floating_ip"])?;
-    Ok(Keyed {
-        value: out,
-        given: pairs.into_iter().map(|(key, _)| key).collect(),
-    })
-}
 #[allow(unused_imports)]
-use crate::sdk::runtime::{
-    json_arg, key_values, notice_replaced, notice_reset, required_keys, unique,
-    unknown_key, JsonArg, Keyed,
-};
+use crate::sdk::runtime::{json_arg, notice_replaced, notice_reset, unique, JsonArg};
