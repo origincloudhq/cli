@@ -145,6 +145,10 @@ struct Resource {
     /// (`pvs` for `pvs.origincloudapis.eu/Volume`), and those of the types
     /// `[[also_names]]` adds.
     services: Vec<String>,
+    /// The part the command's own target is the id of, when the command has
+    /// one: a parent of the pattern the id is completed from, like the
+    /// command's scope flags (`Build::scoped`).
+    target: Option<String>,
 }
 
 impl Resource {
@@ -166,9 +170,10 @@ impl Resource {
     fn completable(&self) -> bool {
         let parts = variables(&self.pattern);
         self.others.is_empty()
-            && parts[..parts.len().saturating_sub(1)]
-                .iter()
-                .all(|v| matches!(v.as_str(), "project" | "zone" | "region"))
+            && parts[..parts.len().saturating_sub(1)].iter().all(|v| {
+                matches!(v.as_str(), "project" | "zone" | "region")
+                    || self.target.as_deref() == Some(v.as_str())
+            })
     }
 
     /// The services as the runtime takes them: `&["…"]`.
@@ -871,11 +876,32 @@ fn root_resources(resources: &BTreeMap<String, Resource>) -> BTreeMap<String, St
 
 fn resources(pool: &DescriptorPool) -> BTreeMap<String, Resource> {
     let mut out = BTreeMap::new();
-    for message in pool.all_messages() {
-        let Some(resource) = message_extension(pool, &message.options(), "google.api.resource")
-        else {
-            continue;
-        };
+    // A resource no message is the type of, such as a key's version, is
+    // declared by its file (`google.api.resource_definition`); its
+    // singular name defaults to its type's.
+    let definitions = pool.get_extension_by_name("google.api.resource_definition");
+    let declared = pool.files().flat_map(|file| {
+        let options = file.options();
+        let list = definitions
+            .as_ref()
+            .filter(|ext| options.has_extension(ext))
+            .map(|ext| options.get_extension(ext).into_owned());
+        match list {
+            Some(Value::List(values)) => values
+                .into_iter()
+                .filter_map(|v| match v {
+                    Value::Message(m) => Some((m, None)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        }
+    });
+    let from_messages = pool.all_messages().filter_map(|message| {
+        let resource = message_extension(pool, &message.options(), "google.api.resource")?;
+        Some((resource, Some(message.name().to_snake_case())))
+    });
+    for (resource, message_name) in declared.chain(from_messages) {
         let text = |name: &str| {
             resource
                 .get_field_by_name(name)
@@ -895,11 +921,12 @@ fn resources(pool: &DescriptorPool) -> BTreeMap<String, Resource> {
         } else {
             patterns.remove(0)
         };
+        let t = text("type");
         let mut singular = text("singular");
         if singular.is_empty() {
-            singular = message.name().to_snake_case();
+            singular = message_name
+                .unwrap_or_else(|| t.rsplit('/').next().unwrap_or_default().to_snake_case());
         }
-        let t = text("type");
         out.insert(
             t.clone(),
             Resource {
@@ -907,6 +934,7 @@ fn resources(pool: &DescriptorPool) -> BTreeMap<String, Resource> {
                 others: patterns,
                 singular,
                 services: vec![service_of_type(&t).to_owned()],
+                target: None,
             },
         );
     }
@@ -1061,6 +1089,7 @@ fn http_resource(
         others: Vec::new(),
         singular,
         services: vec![service.to_owned()],
+        target: None,
     })
 }
 
@@ -1765,6 +1794,10 @@ struct Build {
     /// [`root_resources`]: the shorthand parts that take a whole name of
     /// their own resource.
     roots: BTreeMap<String, String>,
+    /// The part the command's own target is the id of (`key` for `--key`),
+    /// once its flag is added: the name it resolves to is the variable
+    /// `name`.
+    target: Option<String>,
     /// Statements learning name parts from whole names given.
     learn: Vec<String>,
     /// Statements before the request.
@@ -1780,6 +1813,16 @@ struct Build {
 }
 
 impl Build {
+    /// `resource`, a reference of the command's request, with the command's
+    /// target among the parts its id is completed with: a key version
+    /// beside the key, `--key-version` with `--key`.
+    fn scoped(&self, resource: &Resource) -> Resource {
+        Resource {
+            target: self.target.clone(),
+            ..resource.clone()
+        }
+    }
+
     fn add_flag(&mut self, flag: Flag) -> Result<(), String> {
         if self.flags.iter().any(|f| f.long == flag.long)
             || self
@@ -2027,8 +2070,16 @@ fn with_comment(comment: &str, how: String) -> String {
 /// as a reference to a resource of `resource`'s type: the name to send, or
 /// an error. `reference(&[…], &["pvs"], "--volume", value)`.
 fn reference_call(resource: &Resource, source: &str, value: &str) -> String {
+    // An id completed with the command's target: the id the target's name
+    // ends with.
+    let names = match &resource.target {
+        Some(var) if variables(&resource.pattern).iter().any(|v| v == var) => {
+            format!("&names.with_target({var:?}, name.rsplit('/').next().unwrap_or_default())")
+        }
+        _ => "&names".to_owned(),
+    };
     format!(
-        "reference(&names, {}, {}, {source:?}, {value})",
+        "reference({names}, {}, {}, {source:?}, {value})",
         resource.patterns_arg(),
         resource.services_arg()
     )
@@ -3255,7 +3306,8 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             );
         } else {
             let mut flag = flag.clone();
-            flag.doc = completed_with(&flag.doc, &b.components);
+            let scope: Vec<String> = b.components.iter().chain(&b.target).cloned().collect();
+            flag.doc = completed_with(&flag.doc, &scope);
             flag.render(&mut code);
         }
     }
@@ -3751,6 +3803,7 @@ fn leaf_name(
     let fid = ident(leaf);
     let long = leaf.to_kebab_case();
     b.add_target(&resource.pattern, &resource.services[0], leaf, &long);
+    b.target = Some(leaf.to_owned());
     b.add_flag(Flag {
         ident: fid.clone(),
         long: long.clone(),
@@ -3896,6 +3949,7 @@ fn value(
             let Kind2::Reference(resource) = inner.as_ref() else {
                 unreachable!("matched a reference");
             };
+            let resource = &b.scoped(resource);
             let mut attrs = vec![format!("value_name = {:?}", "NAME")];
             required_attr(&mut attrs);
             b.add_flag(Flag {
@@ -3976,6 +4030,7 @@ fn value(
             }
         }
         Kind2::Reference(resource) => {
+            let resource = &b.scoped(resource);
             b.add_flag(Flag {
                 ident: fid.clone(),
                 long: long.clone(),
