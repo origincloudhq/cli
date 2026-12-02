@@ -39,7 +39,8 @@ struct Table {
     extra_command: Vec<ExtraCommand>,
     #[serde(default)]
     exclude: Vec<Entry>,
-    /// From origincloudhq/mcp's table: `commands.toml` has none.
+    /// From origincloudhq/mcp's table: `commands.toml` has none. A field
+    /// left empty is the method as a whole.
     #[serde(skip)]
     one_way: Vec<Entry>,
     #[serde(default)]
@@ -126,11 +127,27 @@ fn table() -> Table {
     #[derive(Deserialize)]
     struct McpTable {
         #[serde(default)]
-        one_way: Vec<Entry>,
+        one_way: Vec<McpEntry>,
+    }
+    /// An entry without a field is the method as a whole.
+    #[derive(Deserialize)]
+    struct McpEntry {
+        service: String,
+        method: String,
+        #[serde(default)]
+        field: String,
     }
     let mut table: Table = toml::from_str(TABLE).expect("generator/commands.toml parses");
     let mcp: McpTable = toml::from_str(MCP_TABLE).expect("origincloudhq/mcp's table parses");
-    table.one_way = mcp.one_way;
+    table.one_way = mcp
+        .one_way
+        .into_iter()
+        .map(|e| Entry {
+            service: e.service,
+            method: e.method,
+            field: e.field,
+        })
+        .collect();
     table
 }
 
@@ -479,7 +496,7 @@ fn operation_result(pool: &DescriptorPool, method: &MethodDescriptor) -> Message
 }
 
 /// An excluded field has no flag; a one-way field has one, and its command
-/// takes `--yes`.
+/// takes `--yes`, as a one-way method's does.
 #[test]
 fn the_table_shapes_the_commands() {
     let table = table();
@@ -497,12 +514,14 @@ fn the_table_shapes_the_commands() {
     for entry in &table.one_way {
         let group = group(&entry.service);
         let command = group.find_subcommand(entry.method.to_kebab_case()).unwrap();
-        let flag = entry.field.rsplit('.').next().unwrap().to_kebab_case();
-        assert!(
-            has_flag(command, &flag),
-            "no --{flag} on {}",
-            command.get_name()
-        );
+        if !entry.field.is_empty() {
+            let flag = entry.field.rsplit('.').next().unwrap().to_kebab_case();
+            assert!(
+                has_flag(command, &flag),
+                "no --{flag} on {}",
+                command.get_name()
+            );
+        }
         assert!(
             has_flag(command, "yes"),
             "no --yes on {}",
@@ -528,9 +547,10 @@ fn signature<'a>(code: &'a str, name: &str) -> &'a str {
     &code[start..end]
 }
 
-/// A delete, and a one-way change, reach the SDK only through a wrapper
-/// that takes the client only `--yes` makes; and the SDK's method is called
-/// nowhere else. Every other method, the operation methods among them, goes
+/// A delete, a one-way method and a one-way change reach the SDK only
+/// through a wrapper that takes the client only `--yes` makes, which a
+/// method with one-way fields has beside its own; and the SDK's method is
+/// called nowhere else. Every other method, the operation methods among them, goes
 /// through the client that changes nothing irreversibly.
 #[test]
 fn deletes_and_one_way_changes_need_the_confirmed_client() {
@@ -551,14 +571,15 @@ fn deletes_and_one_way_changes_need_the_confirmed_client() {
             let one_way = table
                 .one_way
                 .iter()
-                .any(|o| o.service == rpc.service && o.method == rpc.method);
-            if rpc.method.starts_with("Delete") {
+                .find(|o| o.service == rpc.service && o.method == rpc.method);
+            let whole = one_way.is_some_and(|o| o.field.is_empty());
+            if rpc.method.starts_with("Delete") || whole {
                 assert!(
                     signature(&code, &format!("call_{snake}")).contains("&ConfirmedClient"),
                     "call_{snake} doesn't take the confirmed client"
                 );
                 assert_eq!(calls, 1, "{snake} is called outside its wrapper");
-            } else if one_way {
+            } else if one_way.is_some() {
                 assert!(signature(&code, &format!("call_{snake}_confirmed"))
                     .contains("&ConfirmedClient"));
                 assert!(signature(&code, &format!("call_{snake}")).contains("&ReadClient"));

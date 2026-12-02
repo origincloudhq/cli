@@ -33,7 +33,8 @@ struct Table {
 struct OneWay {
     service: String,
     method: String,
-    field: String,
+    /// None for the method as a whole.
+    field: Option<String>,
     verb: String,
     consequence: String,
 }
@@ -74,10 +75,7 @@ async fn every_delete_requires_yes() {
             "{command}: {description}"
         );
         assert!(description.contains(&name), "{command}: {description}");
-        assert!(
-            description.ends_with(&format!(" {command} --{flag} {name} --yes")),
-            "{command}: {description}"
-        );
+        assert!(description.ends_with(" --yes"), "{command}: {description}");
         checked += 1;
     }
     assert!(checked >= 2);
@@ -95,16 +93,18 @@ async fn every_one_way_change_requires_yes() {
     let pool = pool();
     let table: Table = toml::from_str(MCP_TABLE).unwrap();
     let server = recording(answering(UPDATED)).await;
-    assert!(!table.one_way.is_empty());
-    for entry in &table.one_way {
+    let fields: Vec<_> = table
+        .one_way
+        .iter()
+        .filter_map(|e| Some((e, e.field.as_deref()?)))
+        .collect();
+    assert!(!fields.is_empty());
+    for (entry, field) in fields {
         let (_, method) = methods(&pool)
             .into_iter()
             .find(|(s, m)| *s == entry.service && m.name() == entry.method)
             .unwrap();
-        let (body, field) = entry
-            .field
-            .split_once('.')
-            .expect("a field of the resource");
+        let (body, field) = field.split_once('.').expect("a field of the resource");
         let prost_reflect::Kind::Message(resource) =
             method.input().get_field_by_name(body).unwrap().kind()
         else {
@@ -143,6 +143,87 @@ async fn every_one_way_change_requires_yes() {
         );
         assert!(description.ends_with("--yes"), "{description}");
     }
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
+}
+
+/// Every method origincloudhq/mcp's table makes one-way as a whole, without
+/// `--yes`, is refused before any request, naming the resource it acts on:
+/// its own, or the parent of the children it changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_one_way_method_requires_yes() {
+    let pool = pool();
+    let table: Table = toml::from_str(MCP_TABLE).unwrap();
+    let server = recording(answering(UPDATED)).await;
+    let mut checked = 0;
+    for entry in table.one_way.iter().filter(|e| e.field.is_none()) {
+        let (_, method) = methods(&pool)
+            .into_iter()
+            .find(|(s, m)| *s == entry.service && m.name() == entry.method)
+            .unwrap();
+        let input = method.input();
+        let field = input
+            .get_field_by_name("name")
+            .or_else(|| input.get_field_by_name("parent"))
+            .expect("a request naming its resource or its parent");
+        let reference =
+            extension(&pool, &field.options(), "google.api.resource_reference").unwrap();
+        let pattern = match reference.get_field_by_name("type").and_then(|t| {
+            let t = t.as_str()?.to_owned();
+            (!t.is_empty()).then_some(t)
+        }) {
+            Some(t) => pattern_of_type(&pool, &t),
+            None => {
+                let child = reference.get_field_by_name("child_type").unwrap();
+                let child = pattern_of_type(&pool, child.as_str().unwrap());
+                let mut parts: Vec<&str> = child.split('/').collect();
+                parts.truncate(parts.len() - 2);
+                parts.join("/")
+            }
+        };
+        let (flag, name) = whole_name(&pattern);
+        let command = method.name().to_kebab_case();
+        // Its other required flags, each with a value it takes.
+        let group = origincloud_cli::command()
+            .find_subcommand(&entry.service)
+            .unwrap()
+            .clone();
+        let required: Vec<String> = group
+            .find_subcommand(&command)
+            .unwrap()
+            .get_arguments()
+            .filter(|a| a.is_required_set() && a.get_long() != Some(flag.as_str()))
+            .flat_map(|a| {
+                let value = match a.get_possible_values().first() {
+                    Some(v) => v.get_name().to_owned(),
+                    None if a
+                        .get_value_names()
+                        .is_some_and(|n| n.iter().any(|n| n.contains('='))) =>
+                    {
+                        "k=v".to_owned()
+                    }
+                    None => "1".to_owned(),
+                };
+                [format!("--{}", a.get_long().unwrap()), value]
+            })
+            .collect();
+        let mut args = vec![command.clone(), format!("--{flag}"), name.clone()];
+        args.extend(required.iter().cloned());
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = server.run(&entry.service, &args).await;
+        let description = failure(&output);
+        assert!(
+            description.starts_with(&format!("refusing to {} ", entry.verb)),
+            "{command}: {description}"
+        );
+        assert!(description.contains(&name), "{command}: {description}");
+        assert!(
+            description.contains(&entry.consequence),
+            "{command}: {description}"
+        );
+        assert!(description.ends_with(" --yes"), "{command}: {description}");
+        checked += 1;
+    }
+    assert!(checked >= 1);
     assert!(server.requests().is_empty(), "{:?}", server.requests());
 }
 

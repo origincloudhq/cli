@@ -86,7 +86,7 @@ pub enum Commands {
     #[command(
         name = "batch-change-record-sets",
         about = "Deletes, replaces and creates record sets of one zone together, all or none",
-        long_about = "Deletes, replaces and creates record sets of one zone together, all or none. The zone is checked as the changes leave it, not after each change, so a CNAME may take the place of the A record set it replaces in one call. A batch makes 1 to 1000 changes, and names a record set once at most across `--deletion` and `--updates-json`. Each change is refused as its own method would refuse it, naming the change; then none is made."
+        long_about = "Deletes, replaces and creates record sets of one zone together, all or none. The zone is checked as the changes leave it, not after each change, so a CNAME may take the place of the A record set it replaces in one call. A batch makes 1 to 1000 changes, and names a record set once at most across `--deletion` and `--updates-json`. Each change is refused as its own method would refuse it, naming the change; then none is made.\n\nIts deletions remove record sets, as DeleteRecordSet does, and their records are gone. It can't be undone, so it needs `--yes`."
     )]
     BatchChangeRecordSets(BatchChangeRecordSetsArgs),
     #[command(
@@ -1276,6 +1276,8 @@ pub struct BatchChangeRecordSetsArgs {
     /// making the changes again. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn batch_change_record_sets(
     ctx: &Context<'_>,
@@ -1322,14 +1324,23 @@ async fn batch_change_record_sets(
         creations,
         request_id: args.request_id.clone().unwrap_or_default(),
     };
-    let client = ctx.client()?;
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "change",
+            what: "hosted zone",
+            target: &request.parent,
+            consequence: "Its deletions remove record sets, as DeleteRecordSet does, and their records are gone.",
+        },
+    )?;
+    let client = ctx.confirmed_client(confirmed)?;
     let response = call_batch_change_record_sets(&client, request)
         .await
         .map_err(api_error)?;
     json(&response, "origincloud.dns.v1beta1.BatchChangeRecordSetsResponse")
 }
 async fn call_batch_change_record_sets(
-    client: &ReadClient,
+    client: &ConfirmedClient,
     request: ::origincloud_dns::v1beta1::BatchChangeRecordSetsRequest,
 ) -> ::core::result::Result<
     ::origincloud_dns::v1beta1::BatchChangeRecordSetsResponse,

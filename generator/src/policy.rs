@@ -238,13 +238,18 @@ pub struct McpTable {
     pub one_way: Vec<OneWay>,
 }
 
-/// A field whose change can't be undone, as origincloudhq/mcp's table
-/// lists it; what else an entry says there is the tools' business.
+/// A field whose change can't be undone, or a method whose every call
+/// can't be, as origincloudhq/mcp's table lists it; what else an entry says
+/// there is the tools' business.
 #[derive(Debug, Deserialize)]
 pub struct OneWay {
     pub service: String,
     pub method: String,
-    pub field: String,
+    /// The field, as a path from the request, such as `volume.size_gib`;
+    /// none for the method as a whole, whose command needs `--yes`
+    /// whatever its flags.
+    #[serde(default)]
+    pub field: Option<String>,
     /// The refusal's verb: `refusing to {verb} volume …`.
     pub verb: String,
     /// What can't be undone, for someone deciding whether to go on.
@@ -551,9 +556,17 @@ impl Policy {
     }
 
     pub fn one_way(&self, service: &str, method: &str, field: &str) -> Option<&OneWay> {
+        self.one_way.iter().find(|o| {
+            o.service == service && o.method == method && o.field.as_deref() == Some(field)
+        })
+    }
+
+    /// The entry making every call of a method one-way, which names no
+    /// field.
+    pub fn one_way_method(&self, service: &str, method: &str) -> Option<&OneWay> {
         self.one_way
             .iter()
-            .find(|o| o.service == service && o.method == method && o.field == field)
+            .find(|o| o.service == service && o.method == method && o.field.is_none())
     }
 
     pub fn read_from_file(&self, service: &str, method: &str, field: &str) -> bool {
@@ -652,11 +665,15 @@ impl Policy {
     }
 
     /// Every `(service, method, field)` the one-way changes name, the field
-    /// a path from the request.
+    /// a path from the request, empty for a method as a whole.
     pub fn one_way_entries(&self) -> impl Iterator<Item = (&str, &str, &str)> {
-        self.one_way
-            .iter()
-            .map(|o| (o.service.as_str(), o.method.as_str(), o.field.as_str()))
+        self.one_way.iter().map(|o| {
+            (
+                o.service.as_str(),
+                o.method.as_str(),
+                o.field.as_deref().unwrap_or(""),
+            )
+        })
     }
 
     /// Every `(service, method, field)` `commands.toml` names, the field a
@@ -974,5 +991,42 @@ mod tests {
         std::fs::write(&commands, "").unwrap();
         std::fs::write(&mcp, ONE_WAY.replace("verb = \"grow\"", "")).unwrap();
         assert!(Policy::load(&commands, &mcp).is_err());
+    }
+
+    /// An entry without a field makes the method one-way as a whole, apart
+    /// from the field-by-field entries.
+    #[test]
+    fn a_one_way_entry_without_a_field_is_the_method_s() {
+        let dir = tempfile::tempdir().unwrap();
+        let (commands, mcp) = (
+            dir.path().join("commands.toml"),
+            dir.path().join("tools.toml"),
+        );
+        std::fs::write(&commands, "").unwrap();
+        std::fs::write(
+            &mcp,
+            format!(
+                "{ONE_WAY}\n[[one_way]]\nservice = \"kms\"\nmethod = \"RetireEncryptionContext\"\n\
+                 verb = \"retire\"\nconsequence = \"Never again.\"\n"
+            ),
+        )
+        .unwrap();
+        let policy = Policy::load(&commands, &mcp).unwrap();
+        let entry = policy
+            .one_way_method("kms", "RetireEncryptionContext")
+            .unwrap();
+        assert_eq!(entry.verb, "retire");
+        assert!(policy.one_way_method("pvs", "UpdateVolume").is_none());
+        assert!(policy
+            .one_way("kms", "RetireEncryptionContext", "")
+            .is_none());
+        let entries: Vec<_> = policy.one_way_entries().collect();
+        assert_eq!(
+            entries,
+            [
+                ("pvs", "UpdateVolume", "volume.size_gib"),
+                ("kms", "RetireEncryptionContext", "")
+            ]
+        );
     }
 }
