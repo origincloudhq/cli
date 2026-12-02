@@ -184,6 +184,7 @@ impl<'a> Context<'a> {
                 .filter_map(|(var, value)| value.map(|v| ((*var).to_owned(), v.to_owned())))
                 .collect(),
             learned: BTreeMap::new(),
+            target: None,
             defaults: [
                 profile("project", &self.profile.default_project),
                 profile("zone", &self.profile.default_zone),
@@ -324,6 +325,10 @@ pub struct Names {
     /// The defaults of `project`, `zone` and `region`, with where each came
     /// from.
     defaults: BTreeMap<String, (String, String)>,
+    /// The part the command's own target is the id of, once known
+    /// ([`Names::with_target`]): a reference to a child of the target
+    /// completes its id from it.
+    target: Option<String>,
 }
 
 /// The flag of a name part: `--project`.
@@ -419,7 +424,8 @@ pub fn full_reference(
 ///   or its relative name;
 /// - for a resource with parents, its id, completed with the parts of the
 ///   command's scope, `names` (`--project`, `--zone`, `--region`, or their
-///   defaults), when the type has one pattern on one service. A part that
+///   defaults) and its target (`Names::with_target`), when the type has
+///   one pattern on one service. A part that
 ///   can't be known is refused, naming its flag.
 ///
 /// Any other form is refused with the full name's form.
@@ -437,11 +443,11 @@ pub fn reference(
         bail!("{}", not_a_full_name(patterns, services, source, value));
     };
     let parts = variables(pattern);
-    // Only the parts of the command's scope can be completed.
-    if !parts[..parts.len().saturating_sub(1)]
-        .iter()
-        .all(|var| matches!(*var, "project" | "zone" | "region"))
-    {
+    // Only the parts of the command's scope, and its target, can be
+    // completed.
+    if !parts[..parts.len().saturating_sub(1)].iter().all(|var| {
+        matches!(*var, "project" | "zone" | "region") || names.target.as_deref() == Some(*var)
+    }) {
         bail!("{}", not_a_full_name(patterns, services, source, value));
     }
     if value.contains('/') {
@@ -541,6 +547,15 @@ impl Names {
     pub fn with_part(&self, var: &str, value: &str) -> Names {
         let mut names = self.clone();
         names.given.insert(var.to_owned(), value.to_owned());
+        names
+    }
+
+    /// The names with the command's own target, the part `var`, known to
+    /// be the id `id`: a reference to a child of the target (a key's
+    /// version, `--key-version` beside `--key`) completes its id with it.
+    pub fn with_target(&self, var: &str, id: &str) -> Names {
+        let mut names = self.with_part(var, id);
+        names.target = Some(var.to_owned());
         names
     }
 
@@ -1094,6 +1109,102 @@ pub fn read_bytes_file(path: &str) -> anyhow::Result<Vec<u8>> {
         Ok(bytes)
     } else {
         std::fs::read(path).with_context(|| format!("reading {path}"))
+    }
+}
+
+/// The bytes a flag taking a file, or standard input with `-`, names, read
+/// at most one byte past `max`, so that a huge file is never read whole just
+/// to be refused.
+fn read_bytes_limited(path: &str, max: usize, flag: &str) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let limit = max as u64 + 1;
+    if path == "-" {
+        std::io::stdin()
+            .take(limit)
+            .read_to_end(&mut bytes)
+            .context("reading standard input")?;
+    } else {
+        std::fs::File::open(path)
+            .and_then(|file| file.take(limit).read_to_end(&mut bytes))
+            .with_context(|| format!("reading {path}"))?;
+    }
+    check_size(bytes.len(), max, flag)?;
+    Ok(bytes)
+}
+
+fn check_size(len: usize, max: usize, flag: &str) -> anyhow::Result<()> {
+    if len > max {
+        bail!("{flag} holds more than {max} bytes, which is the most it takes");
+    }
+    Ok(())
+}
+
+/// The bytes of `--{flag}` (`file`) or `--{flag}-base64` (`base64`), at most
+/// `max` of them once decoded, as base64 for the JSON of a message; none when
+/// neither is given or the bytes are empty. Nothing of them is ever printed,
+/// not even in an error.
+pub fn bytes_shortcut_values(
+    file: Option<&str>,
+    base64: Option<&str>,
+    max: usize,
+    flag: &str,
+) -> anyhow::Result<Vec<String>> {
+    let bytes = match (file, base64) {
+        (Some(_), Some(_)) => bail!("give {flag} or {flag}-base64, not both"),
+        (Some(path), None) => read_bytes_limited(path, max, flag)?,
+        (None, Some(text)) => decode_bytes(text, max, &format!("{flag}-base64"))?,
+        (None, None) => return Ok(Vec::new()),
+    };
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        bytes,
+    )])
+}
+
+/// The bytes a request carries for a `bytes_arg` field: those of
+/// `--{flag}` or `--{flag}-base64`, or none for `--{remove}`.
+pub fn bytes_arg_value(
+    file: Option<&str>,
+    base64: Option<&str>,
+    remove: bool,
+    max: usize,
+    flag: &str,
+) -> anyhow::Result<Vec<u8>> {
+    match (file, base64, remove) {
+        (Some(path), None, false) => read_bytes_limited(path, max, flag),
+        (None, Some(text), false) => decode_bytes(text, max, &format!("{flag}-base64")),
+        (None, None, true) => Ok(Vec::new()),
+        _ => bail!("give exactly one of {flag}, {flag}-base64 and the flag that removes it"),
+    }
+}
+
+fn decode_bytes(text: &str, max: usize, flag: &str) -> anyhow::Result<Vec<u8>> {
+    // Before decoding: base64 is 4 characters for 3 bytes.
+    check_size(text.trim().len() / 4 * 3, max + 3, flag)?;
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, text.trim())
+        .map_err(|_| anyhow!("{flag} isn't valid base64"))?;
+    check_size(bytes.len(), max, flag)?;
+    Ok(bytes)
+}
+
+/// [`api_error`], and `hint` after the message when the API refused the
+/// request with `reason`.
+pub fn api_error_hinted(err: origincloud_core::Error, reason: &str, hint: &str) -> anyhow::Error {
+    let refused = err.api().is_some_and(|api| api.reason == reason);
+    let error = api_error(err);
+    if !refused {
+        return error;
+    }
+    match error.downcast::<Refused>() {
+        Ok(mut refused) => {
+            refused.description.push_str(&format!("\n{hint}"));
+            anyhow::Error::new(refused)
+        }
+        Err(error) => error,
     }
 }
 
@@ -1789,6 +1900,34 @@ mod tests {
         assert_eq!(
             reference(&n, &[VPC], NETWORK, "--vpc", "vpc-1").unwrap(),
             "//network.origincloudapis.eu/projects/default-project/regions/eu-central1/vpcs/vpc-1"
+        );
+    }
+
+    /// A reference to a child of the command's own target (a key's version
+    /// beside `--key`) completes its id with the target's id too.
+    #[test]
+    fn a_reference_completes_an_id_from_the_target() {
+        const VERSION: &str = "projects/{project}/regions/{region}/keys/{key}/versions/{version}";
+        const KMS: &[&str] = &["kms"];
+        let n = names(&[("project", Some("p")), ("region", Some("eu-central1"))]);
+        // Without the target, the key is a part that can't be known.
+        let err = reference(&n, &[VERSION], KMS, "--key-version", "3")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("is an id; give the resource's full name"),
+            "{err}"
+        );
+        let n = n.with_target("key", "k");
+        assert_eq!(
+            reference(&n, &[VERSION], KMS, "--key-version", "3").unwrap(),
+            "//kms.origincloudapis.eu/projects/p/regions/eu-central1/keys/k/versions/3"
+        );
+        // A full name stays as given, of another key too.
+        let other = "//kms.origincloudapis.eu/projects/p/regions/eu-central1/keys/o/versions/3";
+        assert_eq!(
+            reference(&n, &[VERSION], KMS, "--key-version", other).unwrap(),
+            other
         );
     }
 

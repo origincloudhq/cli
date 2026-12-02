@@ -3,10 +3,11 @@
 
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    api_error, deadline_after, deleted, duration, json, list_json, names_any, pace,
-    passed, read_bytes_file, read_value_file, reference, shown_once, shown_once_or,
-    success, tags, wait, wait_for, waited, waiting, zones, ConfirmedClient, ByteSink,
-    SecretFile, streamed, Context, Listing, ReadClient, OPERATION,
+    api_error, api_error_hinted, bytes_arg_value, bytes_shortcut_values, deadline_after,
+    deleted, duration, json, list_json, names_any, pace, passed, read_bytes_file,
+    read_value_file, reference, shown_once, shown_once_or, success, tags, wait, wait_for,
+    waited, waiting, zones, ConfirmedClient, ByteSink, SecretFile, streamed, Context,
+    Listing, ReadClient, OPERATION,
 };
 #[allow(unused_imports)]
 use crate::confirm;
@@ -126,8 +127,8 @@ pub enum Commands {
     GetInstanceUserData(GetInstanceUserDataArgs),
     #[command(
         name = "set-instance-user-data",
-        about = "Replaces an instance's user data, or removes it when `--user-data-file` is empty",
-        long_about = "Replaces an instance's user data, or removes it when `--user-data-file` is empty. Only a `STOPPED` instance's user data changes; any other state is refused with `FAILED_PRECONDITION`. The guest is served the new user data from its next start, but cloud-init runs most of it, such as a script, `packages` and `runcmd`, only once per instance, at its first boot. Needs `compute.instance.set_user_data` on the instance and, for an instance that runs as a service account, `iam.service_account.act_as` on the organization as well: user data runs as root, which can use the account's credentials. The operation is done once the change is recorded, and resolves to the instance, which doesn't show its user data."
+        about = "Replaces an instance's user data, or removes it when `--user-data` is empty",
+        long_about = "Replaces an instance's user data, or removes it when `--user-data` is empty. Only a `STOPPED` instance's user data changes; any other state is refused with `FAILED_PRECONDITION`. The guest is served the new user data from its next start, but cloud-init runs most of it, such as a script, `packages` and `runcmd`, only once per instance, at its first boot. Needs `compute.instance.set_user_data` on the instance and, for an instance that runs as a service account, `iam.service_account.act_as` on the organization as well: user data runs as root, which can use the account's credentials. The operation is done once the change is recorded, and resolves to the instance, which doesn't show its user data."
     )]
     SetInstanceUserData(SetInstanceUserDataArgs),
     #[command(
@@ -1468,6 +1469,27 @@ pub struct LaunchInstanceArgs {
     /// Sets `network_interfaces.spec.security_groups` of `--launch-template-data`; giving `network_interfaces` there as well is refused.
     #[arg(long = "security-group", value_name = "NAME")]
     pub security_group: Vec<String>,
+    /// Data cloud-init reads at the instance's first boot, served to it as its
+    /// NoCloud `user-data`: at most 16 KiB (16384 bytes) once decoded, base64
+    /// in JSON. Any format cloud-init accepts: a `#cloud-config` document, a
+    /// script starting with `#!`, a MIME multipart archive, or any of them
+    /// gzip-compressed; nothing but the size is checked. cloud-init merges it
+    /// over the platform's own configuration, which creates `loginUser` with
+    /// the key pair, so a `users` list of its own replaces that user. Anyone
+    /// on the instance can read it, so it is no place for a secret. It is
+    /// kept with the instance and the template version, and no response
+    /// returns it. Left empty, the instance gets none.
+    ///
+    /// Read from the file at the path, or from standard input with `-`, byte for byte; more than 16384 bytes are refused before anything is sent. Sets `user_data` of `--launch-template-data`; giving `user_data` there as well is refused.
+    #[arg(long = "user-data", value_name = "PATH", conflicts_with = "user_data_base64")]
+    pub user_data: Option<String>,
+    /// `--user-data` as base64 instead of a file, at most 16384 bytes once decoded.
+    #[arg(
+        long = "user-data-base64",
+        value_name = "BASE64",
+        conflicts_with = "user_data"
+    )]
+    pub user_data_base64: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -1588,6 +1610,17 @@ async fn launch_instance(
                     path: "networkInterfaces.0.spec.securityGroups",
                     list: true,
                     values: args.security_group.clone(),
+                },
+                Shortcut {
+                    flag: "--user-data",
+                    path: "userData",
+                    list: false,
+                    values: bytes_shortcut_values(
+                        args.user_data.as_deref(),
+                        args.user_data_base64.as_deref(),
+                        16384,
+                        "--user-data",
+                    )?,
                 },
             ],
         )
@@ -2107,9 +2140,27 @@ pub struct SetInstanceUserDataArgs {
     /// format cloud-init accepts, such as `#cloud-config`, a `#!` script, MIME
     /// multipart or gzip; nothing but its size is checked.
     ///
-    /// Read from the file at the path, or from standard input with `-`, byte for byte.
-    #[arg(long = "user-data-file", value_name = "PATH")]
-    pub user_data_file: Option<String>,
+    /// Read from the file at the path, or from standard input with `-`, byte for byte. Give exactly one of `--user-data`, `--user-data-base64` and `--remove`.
+    #[arg(
+        long = "user-data",
+        value_name = "PATH",
+        conflicts_with_all = ["user_data_base64",
+        "remove"],
+        required_unless_present_any = ["user_data_base64",
+        "remove"]
+    )]
+    pub user_data: Option<String>,
+    /// The new bytes of `--user-data`, as base64, at most 16384 bytes once decoded.
+    #[arg(
+        long = "user-data-base64",
+        value_name = "BASE64",
+        conflicts_with_all = ["user_data",
+        "remove"]
+    )]
+    pub user_data_base64: Option<String>,
+    /// Removes the instance's user data.
+    #[arg(long = "remove", conflicts_with_all = ["user_data", "user_data_base64"])]
+    pub remove: bool,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the user data again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2141,18 +2192,23 @@ async fn set_instance_user_data(
         )?;
     let request = ::origincloud_compute::v1beta1::SetInstanceUserDataRequest {
         name,
-        user_data: args
-            .user_data_file
-            .as_deref()
-            .map(read_bytes_file)
-            .transpose()?
-            .unwrap_or_default(),
+        user_data: bytes_arg_value(
+            args.user_data.as_deref(),
+            args.user_data_base64.as_deref(),
+            args.remove,
+            16384,
+            "--user-data",
+        )?,
         request_id: args.request_id.clone().unwrap_or_default(),
     };
     let client = ctx.client()?;
     let response = call_set_instance_user_data(&client, request)
         .await
-        .map_err(api_error)?;
+        .map_err(|e| api_error_hinted(
+            e,
+            "FAILED_PRECONDITION",
+            "Only a stopped instance's user data changes: stop it with `origin compute stop-instance`, set the user data, then start it again.",
+        ))?;
     let mut operation = response;
     if args.no_wait {
         return json(operation.raw(), OPERATION);
@@ -2674,6 +2730,27 @@ pub struct CreateLaunchTemplateArgs {
     pub launch_template_data_json: Option<
         JsonArg<::origincloud_compute::v1beta1::LaunchTemplateData>,
     >,
+    /// Data cloud-init reads at the instance's first boot, served to it as its
+    /// NoCloud `user-data`: at most 16 KiB (16384 bytes) once decoded, base64
+    /// in JSON. Any format cloud-init accepts: a `#cloud-config` document, a
+    /// script starting with `#!`, a MIME multipart archive, or any of them
+    /// gzip-compressed; nothing but the size is checked. cloud-init merges it
+    /// over the platform's own configuration, which creates `loginUser` with
+    /// the key pair, so a `users` list of its own replaces that user. Anyone
+    /// on the instance can read it, so it is no place for a secret. It is
+    /// kept with the instance and the template version, and no response
+    /// returns it. Left empty, the instance gets none.
+    ///
+    /// Read from the file at the path, or from standard input with `-`, byte for byte; more than 16384 bytes are refused before anything is sent. Sets `user_data` of `--launch-template-data`; giving `user_data` there as well is refused.
+    #[arg(long = "user-data", value_name = "PATH", conflicts_with = "user_data_base64")]
+    pub user_data: Option<String>,
+    /// `--user-data` as base64 instead of a file, at most 16384 bytes once decoded.
+    #[arg(
+        long = "user-data-base64",
+        value_name = "BASE64",
+        conflicts_with = "user_data"
+    )]
+    pub user_data_base64: Option<String>,
     /// The number of the version launches use when they name no version. 1 on
     /// creation; an update sets it to another version the template has.
     #[arg(long = "default-version")]
@@ -2748,6 +2825,25 @@ async fn create_launch_template(
             )?;
         }
     }
+    let launch_template_data = with_shortcuts(
+            launch_template_data,
+            "origincloud.compute.v1beta1.LaunchTemplateData",
+            "--launch-template-data",
+            &[
+                Shortcut {
+                    flag: "--user-data",
+                    path: "userData",
+                    list: false,
+                    values: bytes_shortcut_values(
+                        args.user_data.as_deref(),
+                        args.user_data_base64.as_deref(),
+                        16384,
+                        "--user-data",
+                    )?,
+                },
+            ],
+        )
+        .map_err(::anyhow::Error::msg)?;
     let launch_template = ::origincloud_compute::v1beta1::LaunchTemplate {
         launch_template_data,
         default_version: args.default_version.unwrap_or_default(),
@@ -2971,6 +3067,27 @@ pub struct CreateLaunchTemplateVersionArgs {
     pub launch_template_data_json: Option<
         JsonArg<::origincloud_compute::v1beta1::LaunchTemplateData>,
     >,
+    /// Data cloud-init reads at the instance's first boot, served to it as its
+    /// NoCloud `user-data`: at most 16 KiB (16384 bytes) once decoded, base64
+    /// in JSON. Any format cloud-init accepts: a `#cloud-config` document, a
+    /// script starting with `#!`, a MIME multipart archive, or any of them
+    /// gzip-compressed; nothing but the size is checked. cloud-init merges it
+    /// over the platform's own configuration, which creates `loginUser` with
+    /// the key pair, so a `users` list of its own replaces that user. Anyone
+    /// on the instance can read it, so it is no place for a secret. It is
+    /// kept with the instance and the template version, and no response
+    /// returns it. Left empty, the instance gets none.
+    ///
+    /// Read from the file at the path, or from standard input with `-`, byte for byte; more than 16384 bytes are refused before anything is sent. Sets `user_data` of `--launch-template-data`; giving `user_data` there as well is refused.
+    #[arg(long = "user-data", value_name = "PATH", conflicts_with = "user_data_base64")]
+    pub user_data: Option<String>,
+    /// `--user-data` as base64 instead of a file, at most 16384 bytes once decoded.
+    #[arg(
+        long = "user-data-base64",
+        value_name = "BASE64",
+        conflicts_with = "user_data"
+    )]
+    pub user_data_base64: Option<String>,
 }
 async fn create_launch_template_version(
     ctx: &Context<'_>,
@@ -3043,6 +3160,25 @@ async fn create_launch_template_version(
             )?;
         }
     }
+    let launch_template_data = with_shortcuts(
+            launch_template_data,
+            "origincloud.compute.v1beta1.LaunchTemplateData",
+            "--launch-template-data",
+            &[
+                Shortcut {
+                    flag: "--user-data",
+                    path: "userData",
+                    list: false,
+                    values: bytes_shortcut_values(
+                        args.user_data.as_deref(),
+                        args.user_data_base64.as_deref(),
+                        16384,
+                        "--user-data",
+                    )?,
+                },
+            ],
+        )
+        .map_err(::anyhow::Error::msg)?;
     let request = ::origincloud_compute::v1beta1::CreateLaunchTemplateVersionRequest {
         name,
         launch_template_data,

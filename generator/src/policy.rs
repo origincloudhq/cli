@@ -82,6 +82,10 @@ pub struct Policy {
     /// field of its request.
     #[serde(default)]
     pub shortcut: Vec<Shortcut>,
+    /// `bytes` fields of a request taken from a file, or as base64, or
+    /// removed.
+    #[serde(default)]
+    pub bytes_arg: Vec<BytesArg>,
     /// Reference fields that also take the names of another resource type.
     #[serde(default)]
     pub also_names: Vec<AlsoNames>,
@@ -423,6 +427,40 @@ pub struct Shortcut {
     /// Flags, without their dashes, that can't be given with it.
     #[serde(default)]
     pub conflicts_with: Vec<String>,
+    /// For a `bytes` field at the end of the path: the most bytes it may
+    /// hold. The flag then takes a path, or `-` for standard input
+    /// (`--user-data`), and its base64 form is a flag of its own
+    /// (`--user-data-base64`); the two exclude each other, and more than
+    /// this many decoded bytes are refused before anything is sent.
+    #[serde(default)]
+    pub bytes_max: Option<usize>,
+}
+
+/// A top-level `bytes` field of a request that the command takes from a
+/// file or standard input (`--{flag}`), as base64 (`--{flag}-base64`), or
+/// empties (`--{remove}`): exactly one of the three. More than `max_bytes`
+/// decoded bytes are refused before anything is sent.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BytesArg {
+    pub service: String,
+    pub method: String,
+    /// The field of the request, such as `user_data`.
+    pub field: String,
+    /// The flag naming the file, without its dashes: `user-data`.
+    pub flag: String,
+    /// The flag that empties the field, without its dashes: `remove`.
+    pub remove: String,
+    /// What the field's emptiness does, for the remove flag's help.
+    pub remove_help: String,
+    /// The most bytes the field may hold, decoded.
+    pub max_bytes: usize,
+    /// What to tell when the API refuses the request with
+    /// `FAILED_PRECONDITION`, added to its message.
+    pub precondition_hint: String,
+    /// Why, for whoever reads the table.
+    #[allow(dead_code)]
+    pub why: String,
 }
 
 /// A reference field that also takes the names of a resource type other
@@ -577,6 +615,12 @@ impl Policy {
             .collect()
     }
 
+    pub fn bytes_arg(&self, service: &str, method: &str, field: &str) -> Option<&BytesArg> {
+        self.bytes_arg
+            .iter()
+            .find(|b| b.service == service && b.method == method && b.field == field)
+    }
+
     pub fn partial(&self, service: &str, method: &str, field: &str) -> bool {
         self.partial
             .iter()
@@ -666,6 +710,10 @@ impl Policy {
             .shortcut
             .iter()
             .map(|p| (p.service.as_str(), p.method.as_str(), p.field.as_str()));
+        let bytes_arg = self
+            .bytes_arg
+            .iter()
+            .map(|p| (p.service.as_str(), p.method.as_str(), p.field.as_str()));
         let exclusive = self.exclusive.iter().flat_map(|e| {
             e.fields
                 .iter()
@@ -691,6 +739,7 @@ impl Policy {
             .chain(enum_values)
             .chain(partial)
             .chain(shortcut)
+            .chain(bytes_arg)
             .chain(exclusive)
             .chain(project_flag)
             .chain(default)

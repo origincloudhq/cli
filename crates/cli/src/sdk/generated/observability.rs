@@ -3,10 +3,11 @@
 
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    api_error, deadline_after, deleted, duration, json, list_json, names_any, pace,
-    passed, read_bytes_file, read_value_file, reference, shown_once, shown_once_or,
-    success, tags, wait, wait_for, waited, waiting, zones, ConfirmedClient, ByteSink,
-    SecretFile, streamed, Context, Listing, ReadClient, OPERATION,
+    api_error, api_error_hinted, bytes_arg_value, bytes_shortcut_values, deadline_after,
+    deleted, duration, json, list_json, names_any, pace, passed, read_bytes_file,
+    read_value_file, reference, shown_once, shown_once_or, success, tags, wait, wait_for,
+    waited, waiting, zones, ConfirmedClient, ByteSink, SecretFile, streamed, Context,
+    Listing, ReadClient, OPERATION,
 };
 #[allow(unused_imports)]
 use crate::confirm;
