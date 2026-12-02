@@ -185,6 +185,7 @@ async fn rotate_key_prints_the_new_key_once_and_says_so() {
         "z",
         "--vpn-connection",
         "c",
+        "--yes",
     ];
     let output = server.run("network", &args).await;
 

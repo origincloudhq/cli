@@ -2113,6 +2113,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             .is_some_and(|f| matches!(f.kind(), Kind::Message(ref k) if k.full_name() == DURATION));
     let client = client_name(m.parent_service());
     let destructive = m.name().starts_with("Delete");
+    // A method every call of which can't be undone, as a delete can't: its
+    // command needs `--yes` whatever its flags.
+    let whole_one_way = cx.policy.one_way_method(cx.own, m.name());
     let update = request
         .get_field_by_name("update_mask")
         .is_some_and(|f| matches!(f.kind(), Kind::Message(ref k) if k.full_name() == FIELD_MASK));
@@ -2392,6 +2395,12 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                     zonal_parent = Some(pattern);
                     b.request.push(format!("{fid}: String::new()"));
                 } else {
+                    // A one-way method acting on its children, such as a
+                    // batch of a zone's record sets, names the parent in its
+                    // refusal.
+                    if whole_one_way.is_some() && target.is_none() {
+                        target = Some((leaf_of(&pattern), format!("request.{fid}")));
+                    }
                     b.prelude
                         .push(format!("let {fid} = names.name({pattern:?})?;"));
                     b.request.push(fid);
@@ -2605,6 +2614,13 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     if !one_way.is_empty() && (destructive || list.is_some()) {
         return Err("a delete or a list with one-way fields isn't supported".to_owned());
     }
+    if whole_one_way.is_some() && (destructive || list.is_some() || waits || !one_way.is_empty()) {
+        return Err(
+            "a one-way method that is a delete, a list or an operation method, or has one-way \
+             fields too, isn't supported"
+                .to_owned(),
+        );
+    }
 
     let request_ty = format!("{}::{}", cx.sdk, request.name());
     let total = struct_fields(&request);
@@ -2674,6 +2690,20 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     // A message of the response holding one `bytes` field, written out
     // (`bytes_out`): the message's field, its field of bytes, what they are.
     let mut payload_out: Option<(String, String, String)> = None;
+    // A one-way method is refused without `--yes` before anything else,
+    // before a file its flags name is claimed.
+    if let Some(entry) = whole_one_way {
+        let (singular, target_expr) = target
+            .clone()
+            .ok_or_else(|| "a one-way method without a resource name".to_owned())?;
+        let _ = writeln!(
+            call,
+            "let confirmed = confirm::require(args.confirmation, confirm::Destructive {{ verb: {:?}, what: {:?}, target: &{target_expr}, consequence: {:?} }})?;",
+            entry.verb,
+            what(&singular),
+            entry.consequence
+        );
+    }
     if destructive {
         let (singular, target_expr) = target
             .clone()
@@ -2917,9 +2947,14 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             let inner = only_bytes(&field).expect("checked above");
             payload_out = Some((ident(field.name()), ident(inner.name()), entry.what.clone()));
         }
+        let client = if whole_one_way.is_some() {
+            "ctx.confirmed_client(confirmed)?"
+        } else {
+            "ctx.client()?"
+        };
         let _ = writeln!(
             call,
-            "let client = ctx.client()?;\nlet response = call_{handler}(&client, request).await.map_err(api_error)?;"
+            "let client = {client};\nlet response = call_{handler}(&client, request).await.map_err(api_error)?;"
         );
     }
 
@@ -3160,7 +3195,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         );
     }
 
-    if destructive || !one_way.is_empty() {
+    if destructive || !one_way.is_empty() || whole_one_way.is_some() {
         b.flags.push(Flag {
             ident: "confirmation".to_owned(),
             long: String::new(),
@@ -3302,9 +3337,10 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     code.push_str(&tail);
     code.push_str("}\n\n");
 
-    // The wrappers: the only places the SDK's method is called. A delete's
-    // takes the confirmed client; a method with one-way fields has one for
-    // each client, the unconfirmed one refusing a one-way change.
+    // The wrappers: the only places the SDK's method is called. A delete's,
+    // and a one-way method's, takes the confirmed client; a method with
+    // one-way fields has one for each client, the unconfirmed one refusing a
+    // one-way change.
     let endpoint = cx.host.as_deref().unwrap_or("client.sdk()");
     let sdk_call = format!(
         "{}::{client}::new({endpoint}).{handler}(request).await",
@@ -3315,7 +3351,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             "async fn {name}(client: &{client_ty}, request: {request_ty}) -> ::core::result::Result<{output_ty}, ::origincloud_core::Error> {{\n{guard}{sdk_call}\n}}\n\n"
         )
     };
-    if destructive {
+    if destructive || whole_one_way.is_some() {
         code.push_str(&wrapper(&format!("call_{handler}"), "ConfirmedClient", ""));
     } else if !one_way.is_empty() {
         let mask_paths: Vec<String> = cx
@@ -3323,7 +3359,8 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             .one_way
             .iter()
             .filter(|o| o.service == cx.own && o.method == m.name())
-            .filter_map(|o| o.field.split_once('.').map(|(_, p)| format!("{p:?}")))
+            .filter_map(|o| o.field.as_deref()?.split_once('.'))
+            .map(|(_, p)| format!("{p:?}"))
             .collect();
         let guard = if update && !mask_paths.is_empty() {
             format!(
@@ -3361,6 +3398,13 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 " Without `--timeout`, the command waits until the operation is done; Ctrl-C \
                  stops the waiting, not the operation. It prints the operation, and exits with \
                  status 1 when the operation failed, or isn't done when `--timeout` passes.",
+            );
+        }
+        if let Some(entry) = whole_one_way {
+            let _ = write!(
+                text,
+                "\n\n{} It can't be undone, so it needs `--yes`.",
+                entry.consequence
             );
         }
         text

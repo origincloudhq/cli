@@ -91,7 +91,7 @@ pub enum Commands {
     #[command(
         name = "destroy-secret-version",
         about = "Destroys a version's payload at once and for good: the version becomes `DELETED`, nothing can read its payload again, and its number is never given to another version",
-        long_about = "Destroys a version's payload at once and for good: the version becomes `DELETED`, nothing can read its payload again, and its number is never given to another version. There is no recovery window and no undo. Destroying a destroyed version succeeds and changes nothing. Needs `secretmanager.secret_version.destroy` on the secret."
+        long_about = "Destroys a version's payload at once and for good: the version becomes `DELETED`, nothing can read its payload again, and its number is never given to another version. There is no recovery window and no undo. Destroying a destroyed version succeeds and changes nothing. Needs `secretmanager.secret_version.destroy` on the secret.\n\nThe version's payload is destroyed at once; nothing can read it again. It can't be undone, so it needs `--yes`."
     )]
     DestroySecretVersion(DestroySecretVersionArgs),
 }
@@ -1094,6 +1094,8 @@ pub struct DestroySecretVersionArgs {
     /// the first request left it. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn destroy_secret_version(
     ctx: &Context<'_>,
@@ -1132,14 +1134,23 @@ async fn destroy_secret_version(
         name,
         request_id: args.request_id.clone().unwrap_or_default(),
     };
-    let client = ctx.client()?;
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "destroy",
+            what: "secret version",
+            target: &request.name,
+            consequence: "The version's payload is destroyed at once; nothing can read it again.",
+        },
+    )?;
+    let client = ctx.confirmed_client(confirmed)?;
     let response = call_destroy_secret_version(&client, request)
         .await
         .map_err(api_error)?;
     json(&response, "origincloud.secretmanager.v1beta1.SecretVersion")
 }
 async fn call_destroy_secret_version(
-    client: &ReadClient,
+    client: &ConfirmedClient,
     request: ::origincloud_secretmanager::v1beta1::DestroySecretVersionRequest,
 ) -> ::core::result::Result<
     ::origincloud_secretmanager::v1beta1::SecretVersion,

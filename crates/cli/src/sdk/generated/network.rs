@@ -567,7 +567,7 @@ pub enum Commands {
     #[command(
         name = "rotate-vpn-connection-key",
         about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too",
-        long_about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too. The response's `preSharedKey` is the only place the new key is ever shown; a caller that loses it rotates again. The previous key stops working once the operation is done. Needs `network.vpn_connection.rotate_key` on the connection."
+        long_about = "Replaces a VPN connection's preshared key with a newly generated one and, on a `WIREGUARD` connection, the gateway side's key pair, so its `wireguardPublicKey` changes too. The response's `preSharedKey` is the only place the new key is ever shown; a caller that loses it rotates again. The previous key stops working once the operation is done. Needs `network.vpn_connection.rotate_key` on the connection.\n\nThe previous preshared key stops working at once, and the new one is shown only in the answer. It can't be undone, so it needs `--yes`."
     )]
     RotateVpnConnectionKey(RotateVpnConnectionKeyArgs),
     #[command(
@@ -9331,6 +9331,8 @@ pub struct RotateVpnConnectionKeyArgs {
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
     #[arg(long = "no-wait")]
     pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn rotate_vpn_connection_key(
     ctx: &Context<'_>,
@@ -9357,7 +9359,16 @@ async fn rotate_vpn_connection_key(
         name,
         request_id: args.request_id.clone().unwrap_or_default(),
     };
-    let client = ctx.client()?;
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "rotate",
+            what: "vpn connection",
+            target: &request.name,
+            consequence: "The previous preshared key stops working at once, and the new one is shown only in the answer.",
+        },
+    )?;
+    let client = ctx.confirmed_client(confirmed)?;
     let response = call_rotate_vpn_connection_key(&client, request)
         .await
         .map_err(api_error)?;
@@ -9374,7 +9385,7 @@ async fn rotate_vpn_connection_key(
     json(&result, "origincloud.network.v1beta1.VpnConnection")
 }
 async fn call_rotate_vpn_connection_key(
-    client: &ReadClient,
+    client: &ConfirmedClient,
     request: ::origincloud_network::v1beta1::RotateVpnConnectionKeyRequest,
 ) -> ::core::result::Result<
     ::origincloud_core::Operation<::origincloud_network::v1beta1::VpnConnection>,

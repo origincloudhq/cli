@@ -237,9 +237,11 @@ to quote to support. A script reads these instead of parsing the
 description. A command line the CLI can't parse exits with status 2 before
 sending anything.
 
-Irreversible commands (every delete, and growing a volume with
-`origin pvs update-volume --size-gib`) refuse to run without `--yes` and say
-what they would have done; the refusal happens before any request. A delete
+Irreversible commands (every delete, growing a volume with
+`origin pvs update-volume --size-gib`, `secretmanager destroy-secret-version`,
+`kms retire-encryption-context`, `network rotate-vpn-connection-key` and
+`dns batch-change-record-sets`) refuse to run without `--yes` and say what
+they would have done; the refusal happens before any request. A delete
 whose service can restore what it deleted until it is purged says which
 command restores it, and prints the deleted resource.
 

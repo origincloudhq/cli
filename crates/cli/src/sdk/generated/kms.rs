@@ -91,7 +91,7 @@ pub enum Commands {
     #[command(
         name = "retire-encryption-context",
         about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`",
-        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the project, which no customer role holds."
+        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the project, which no customer role holds.\n\nA ciphertext made under the context never decrypts again, wherever a copy of it is kept. It can't be undone, so it needs `--yes`."
     )]
     RetireEncryptionContext(RetireEncryptionContextArgs),
     #[command(
@@ -1055,6 +1055,8 @@ pub struct RetireEncryptionContextArgs {
     /// first request left it. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn retire_encryption_context(
     ctx: &Context<'_>,
@@ -1084,14 +1086,23 @@ async fn retire_encryption_context(
         encryption_context: tags(&args.encryption_context),
         request_id: args.request_id.clone().unwrap_or_default(),
     };
-    let client = ctx.client()?;
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "retire",
+            what: "key",
+            target: &request.name,
+            consequence: "A ciphertext made under the context never decrypts again, wherever a copy of it is kept.",
+        },
+    )?;
+    let client = ctx.confirmed_client(confirmed)?;
     let response = call_retire_encryption_context(&client, request)
         .await
         .map_err(api_error)?;
     json(&response, "origincloud.kms.v1beta1.Key")
 }
 async fn call_retire_encryption_context(
-    client: &ReadClient,
+    client: &ConfirmedClient,
     request: ::origincloud_kms::v1beta1::RetireEncryptionContextRequest,
 ) -> ::core::result::Result<::origincloud_kms::v1beta1::Key, ::origincloud_core::Error> {
     ::origincloud_kms::v1beta1::KeyClient::new(client.sdk())
