@@ -515,6 +515,66 @@ pub enum Commands {
         long_about = "Deletes a subnet with its route table and ACL associations and its unattached network interfaces. Refused while an interface in it is attached, a Floating IP you allocated is still associated with one of its interfaces, or a NAT gateway lives in it. The operation is done once the change is recorded; the network applies it within seconds."
     )]
     DeleteSubnet(DeleteSubnetArgs),
+    #[command(
+        name = "get-target-group",
+        about = "Returns a target group",
+        long_about = "Returns a target group."
+    )]
+    GetTargetGroup(GetTargetGroupArgs),
+    #[command(
+        name = "list-target-groups",
+        about = "Lists the target groups in a region, oldest first",
+        long_about = "Lists the target groups in a region, oldest first."
+    )]
+    ListTargetGroups(ListTargetGroupsArgs),
+    #[command(
+        name = "create-target-group",
+        about = "Creates a target group in a VPC of the same project and region",
+        long_about = "Creates a target group in a VPC of the same project and region. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range, and once the project's or organization's `max_target_groups` quota is used up, 20 by default. The operation is done once the change is recorded."
+    )]
+    CreateTargetGroup(CreateTargetGroupArgs),
+    #[command(
+        name = "update-target-group",
+        about = "Changes a target group's port, health check, deregistration delay and tags",
+        long_about = "Changes a target group's port, health check, deregistration delay and tags. Its VPC and protocol never change. Targets without a port of their own move to the new port; a change that would give two targets the same network interface and port is refused with `FAILED_PRECONDITION`. The operation is done once the change is recorded."
+    )]
+    UpdateTargetGroup(UpdateTargetGroupArgs),
+    #[command(
+        name = "delete-target-group",
+        about = "Deletes a target group and deregisters its targets",
+        long_about = "Deletes a target group and deregisters its targets. Refused with `FAILED_PRECONDITION` while a load balancer's listener forwards to it. The operation is done once the change is recorded."
+    )]
+    DeleteTargetGroup(DeleteTargetGroupArgs),
+    #[command(
+        name = "get-target",
+        about = "Returns a target",
+        long_about = "Returns a target."
+    )]
+    GetTarget(GetTargetArgs),
+    #[command(
+        name = "list-targets",
+        about = "Lists a target group's targets, oldest first",
+        long_about = "Lists a target group's targets, oldest first."
+    )]
+    ListTargets(ListTargetsArgs),
+    #[command(
+        name = "create-target",
+        about = "Registers a network interface with a target group",
+        long_about = "Registers a network interface with a target group. The interface has to be in the target group's VPC, in any zone of its region. Registering an interface and port the group has already is refused with `FAILED_PRECONDITION`. A target group holds at most 100 targets by default, as the `max_targets_per_target_group` quota sets; more are refused with `INVALID_ARGUMENT`. The operation is done once the change is recorded."
+    )]
+    CreateTarget(CreateTargetArgs),
+    #[command(
+        name = "update-target",
+        about = "Changes a target's tags; its interface and port never change",
+        long_about = "Changes a target's tags; its interface and port never change. The operation is done once the change is recorded."
+    )]
+    UpdateTarget(UpdateTargetArgs),
+    #[command(
+        name = "delete-target",
+        about = "Deregisters a target from its target group",
+        long_about = "Deregisters a target from its target group. The operation is done once the change is recorded."
+    )]
+    DeleteTarget(DeleteTargetArgs),
     #[command(name = "get-vpc", about = "Returns a VPC", long_about = "Returns a VPC.")]
     GetVpc(GetVpcArgs),
     #[command(
@@ -761,6 +821,16 @@ pub async fn run(
         Commands::CreateSubnet(args) => create_subnet(ctx, args).await,
         Commands::UpdateSubnet(args) => update_subnet(ctx, args).await,
         Commands::DeleteSubnet(args) => delete_subnet(ctx, args).await,
+        Commands::GetTargetGroup(args) => get_target_group(ctx, args).await,
+        Commands::ListTargetGroups(args) => list_target_groups(ctx, args).await,
+        Commands::CreateTargetGroup(args) => create_target_group(ctx, args).await,
+        Commands::UpdateTargetGroup(args) => update_target_group(ctx, args).await,
+        Commands::DeleteTargetGroup(args) => delete_target_group(ctx, args).await,
+        Commands::GetTarget(args) => get_target(ctx, args).await,
+        Commands::ListTargets(args) => list_targets(ctx, args).await,
+        Commands::CreateTarget(args) => create_target(ctx, args).await,
+        Commands::UpdateTarget(args) => update_target(ctx, args).await,
+        Commands::DeleteTarget(args) => delete_target(ctx, args).await,
         Commands::GetVpc(args) => get_vpc(ctx, args).await,
         Commands::ListVpcs(args) => list_vpcs(ctx, args).await,
         Commands::CreateVpc(args) => create_vpc(ctx, args).await,
@@ -8467,6 +8537,1046 @@ async fn call_delete_subnet(
         .delete_subnet(request)
         .await
 }
+/// The flags of `get-target-group`.
+#[derive(clap::Args, Debug)]
+pub struct GetTargetGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group to return.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: String,
+}
+async fn get_target_group(
+    ctx: &Context<'_>,
+    args: GetTargetGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            Some(args.target_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            args.target_group.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetTargetGroupRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_target_group(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.TargetGroup")
+}
+async fn call_get_target_group(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetTargetGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::TargetGroup,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetGroupClient::new(client.sdk())
+        .get_target_group(request)
+        .await
+}
+/// The flags of `list-target-groups`.
+#[derive(clap::Args, Debug)]
+pub struct ListTargetGroupsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The most target groups to return; the server clamps it, and 0 means
+    /// its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_target_groups(
+    ctx: &Context<'_>,
+    args: ListTargetGroupsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let request = ::origincloud_network::v1beta1::ListTargetGroupsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_target_groups(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "targetGroups",
+                item: Some("origincloud.network.v1beta1.TargetGroup"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-target-group"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_target_groups(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.target_groups);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListTargetGroupsResponse {
+            target_groups: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "targetGroups",
+            item: Some("origincloud.network.v1beta1.TargetGroup"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-target-group"),
+        },
+    )
+}
+async fn call_list_target_groups(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListTargetGroupsRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListTargetGroupsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetGroupClient::new(client.sdk())
+        .list_target_groups(request)
+        .await
+}
+/// The flags of `create-target-group`.
+#[derive(clap::Args, Debug)]
+pub struct CreateTargetGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The VPC the target group's targets are in, by its full name: a VPC of
+    /// the same project and region.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
+    #[arg(long = "vpc", value_name = "NAME")]
+    pub vpc: String,
+    /// The traffic the targets receive.
+    #[arg(long = "protocol", value_parser = ["TCP", "UDP"])]
+    pub protocol: String,
+    /// The port the targets receive traffic on, 1 to 65535, unless a target
+    /// names a port of its own.
+    #[arg(long = "port")]
+    pub port: i32,
+    #[arg(
+        long = "health-check",
+        long_help = "How the targets' health is checked. Left out, a TCP check on the traffic port with every default below.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`protocol`: How a target is probed. `TCP` when not set. One of `TCP`, `HTTP`.\n\n`port`: The port probed, 1 to 65535. 0 or not set: the port the target receives traffic on.\n\n`path`: The path an HTTP probe requests, starting with `/`, at most 1024 characters of printable ASCII without spaces. `/` when not set; refused on a TCP check.\n\n`expected_status`: The HTTP statuses that count as healthy: one status (`200`) or a range (`200-299`), each from 200 to 599. `200-399` when not set; refused on a TCP check.\n\n`interval`: How often a target is probed: 10 or 30 seconds. 10 seconds when not set. Such as `30s`, `1m`, `12h` or `7d`.\n\n`timeout`: How long a probe waits for its answer, in whole seconds from 2 seconds to below `interval`. 5 seconds when not set. Such as `30s`, `1m`, `12h` or `7d`.\n\n`healthy_threshold`: Probes in a row that have to succeed before a target is healthy, 2 to 10. 3 when 0 or not set.\n\n`unhealthy_threshold`: Probes in a row that have to fail before a target is unhealthy, 2 to 10. 3 when 0 or not set.\n\nA value with a comma in it goes through `--health-check-json` too.",
+        help = "How the targets' health is checked, as KEY=VALUE pairs; sent whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_health_check(text, "--health-check-json"),
+        conflicts_with = "health_check_json"
+    )]
+    pub health_check: Option<Keyed<::origincloud_network::v1beta1::HealthCheck>>,
+    #[arg(
+        long = "health-check-json",
+        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. Instead of `--health-check`.",
+        help = "Health check as JSON; sent whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_network::v1beta1::HealthCheck>(
+            text,
+            "origincloud.network.v1beta1.HealthCheck"
+        )
+    )]
+    pub health_check_json: Option<JsonArg<::origincloud_network::v1beta1::HealthCheck>>,
+    /// How long a deregistered target keeps its established connections before
+    /// they are closed, from 0 to 3600 seconds in whole seconds. 300 seconds
+    /// when left out.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    #[arg(
+        long = "deregistration-delay",
+        value_name = "DURATION",
+        value_parser = duration
+    )]
+    pub deregistration_delay: Option<::origincloud_core::protobuf::Duration>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second target group. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_target_group(
+    ctx: &Context<'_>,
+    args: CreateTargetGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let vpc = reference(
+        &names,
+        &["projects/{project}/regions/{region}/vpcs/{vpc}"],
+        &["network"],
+        "--vpc",
+        args.vpc.as_str(),
+    )?;
+    let health_check = match args.health_check_json {
+        Some(json) => Some(json.0),
+        None => args.health_check.map(|keyed| { keyed.value }),
+    };
+    let target_group = ::origincloud_network::v1beta1::TargetGroup {
+        vpc,
+        protocol: ::origincloud_network::v1beta1::target_group::Protocol::from_str_name(
+                &args.protocol,
+            )
+            .map_or(0, |v| v as i32),
+        port: args.port,
+        health_check,
+        deregistration_delay: args.deregistration_delay,
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateTargetGroupRequest {
+        parent,
+        target_group: Some(target_group),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_target_group(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.TargetGroup")
+}
+async fn call_create_target_group(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateTargetGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::TargetGroup>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetGroupClient::new(client.sdk())
+        .create_target_group(request)
+        .await
+}
+/// The flags of `update-target-group`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(
+            true
+        ).multiple(
+            true
+        ).args(
+            ["port",
+            "health_check",
+            "health_check_json",
+            "no_health_check",
+            "deregistration_delay",
+            "tag",
+            "no_tags"]
+        )
+    )
+)]
+pub struct UpdateTargetGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group to change.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: String,
+    /// The port the targets receive traffic on, 1 to 65535, unless a target
+    /// names a port of its own.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "port")]
+    pub port: Option<i32>,
+    #[arg(
+        long = "health-check",
+        long_help = "How the targets' health is checked. Left out, a TCP check on the traffic port with every default below.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`protocol`: How a target is probed. `TCP` when not set. One of `TCP`, `HTTP`.\n\n`port`: The port probed, 1 to 65535. 0 or not set: the port the target receives traffic on.\n\n`path`: The path an HTTP probe requests, starting with `/`, at most 1024 characters of printable ASCII without spaces. `/` when not set; refused on a TCP check.\n\n`expected_status`: The HTTP statuses that count as healthy: one status (`200`) or a range (`200-299`), each from 200 to 599. `200-399` when not set; refused on a TCP check.\n\n`interval`: How often a target is probed: 10 or 30 seconds. 10 seconds when not set. Such as `30s`, `1m`, `12h` or `7d`.\n\n`timeout`: How long a probe waits for its answer, in whole seconds from 2 seconds to below `interval`. 5 seconds when not set. Such as `30s`, `1m`, `12h` or `7d`.\n\n`healthy_threshold`: Probes in a row that have to succeed before a target is healthy, 2 to 10. 3 when 0 or not set.\n\n`unhealthy_threshold`: Probes in a row that have to fail before a target is unhealthy, 2 to 10. 3 when 0 or not set.\n\nA value with a comma in it goes through `--health-check-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-health-check` removes it. Left as it is when none of these is given.",
+        help = "How the targets' health is checked, as KEY=VALUE pairs; replaced whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_health_check(text, "--health-check-json"),
+        conflicts_with = "health_check_json"
+    )]
+    pub health_check: Option<Keyed<::origincloud_network::v1beta1::HealthCheck>>,
+    #[arg(
+        long = "health-check-json",
+        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. Instead of `--health-check`.\n\nIt is replaced whole: a key not given is reset. `--no-health-check` removes it. Left as it is when none of these is given.",
+        help = "Health check as JSON; replaced whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_network::v1beta1::HealthCheck>(
+            text,
+            "origincloud.network.v1beta1.HealthCheck"
+        )
+    )]
+    pub health_check_json: Option<JsonArg<::origincloud_network::v1beta1::HealthCheck>>,
+    /// Remove its health check.
+    #[arg(
+        long = "no-health-check",
+        conflicts_with_all = ["health_check_json",
+        "health_check"]
+    )]
+    pub no_health_check: bool,
+    /// How long a deregistered target keeps its established connections before
+    /// they are closed, from 0 to 3600 seconds in whole seconds. 300 seconds
+    /// when left out.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    ///
+    /// Left as it is when not given.
+    #[arg(
+        long = "deregistration-delay",
+        value_name = "DURATION",
+        value_parser = duration
+    )]
+    pub deregistration_delay: Option<::origincloud_core::protobuf::Duration>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the target group again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_target_group(
+    ctx: &Context<'_>,
+    args: UpdateTargetGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            Some(args.target_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            args.target_group.as_str(),
+        )?;
+    let mut target_group = ::origincloud_network::v1beta1::TargetGroup {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.port {
+        target_group.port = value;
+        paths.push("port".to_owned());
+    }
+    if args.no_health_check || args.health_check.is_some()
+        || args.health_check_json.is_some()
+    {
+        let value = match args.health_check_json {
+            Some(json) => {
+                notice_reset(
+                    "--health-check-json",
+                    "health_check",
+                    &[
+                        "protocol",
+                        "port",
+                        "path",
+                        "expected_status",
+                        "interval",
+                        "timeout",
+                        "healthy_threshold",
+                        "unhealthy_threshold",
+                    ],
+                    &json.1,
+                );
+                Some(json.0)
+            }
+            None => {
+                args.health_check
+                    .map(|keyed| {
+                        notice_reset(
+                            "--health-check",
+                            "health_check",
+                            &[
+                                "protocol",
+                                "port",
+                                "path",
+                                "expected_status",
+                                "interval",
+                                "timeout",
+                                "healthy_threshold",
+                                "unhealthy_threshold",
+                            ],
+                            &keyed.given,
+                        );
+                        keyed.value
+                    })
+            }
+        };
+        target_group.health_check = value;
+        paths.push("health_check".to_owned());
+    }
+    if let Some(value) = args.deregistration_delay {
+        target_group.deregistration_delay = Some(value);
+        paths.push("deregistration_delay".to_owned());
+    }
+    if args.no_tags || !args.tag.is_empty() {
+        target_group.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateTargetGroupRequest {
+        target_group: Some(target_group),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_target_group(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.TargetGroup")
+}
+async fn call_update_target_group(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateTargetGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::TargetGroup>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetGroupClient::new(client.sdk())
+        .update_target_group(request)
+        .await
+}
+/// The flags of `delete-target-group`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteTargetGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group to delete.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_target_group(
+    ctx: &Context<'_>,
+    args: DeleteTargetGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            Some(args.target_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "target-group",
+            args.target_group.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteTargetGroupRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "target group",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_target_group(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("target group", &deleted_name))
+}
+async fn call_delete_target_group(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteTargetGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetGroupClient::new(client.sdk())
+        .delete_target_group(request)
+        .await
+}
+/// The flags of `get-target`.
+#[derive(clap::Args, Debug)]
+pub struct GetTargetArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`. Needed unless `--target` is given a whole name, which has it.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: Option<String>,
+    /// The target to return.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--target-group`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`.
+    #[arg(long = "target", value_name = "TARGET")]
+    pub target: String,
+}
+async fn get_target(
+    ctx: &Context<'_>,
+    args: GetTargetArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("target_group", args.target_group.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/targetGroups/{target_group}",
+            &["network"],
+            "target_group",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            Some(args.target.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            args.target.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetTargetRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_target(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.Target")
+}
+async fn call_get_target(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetTargetRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::Target,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetClient::new(client.sdk())
+        .get_target(request)
+        .await
+}
+/// The flags of `list-targets`.
+#[derive(clap::Args, Debug)]
+pub struct ListTargetsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP", required = true)]
+    pub target_group: Option<String>,
+    /// The most targets to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_targets(
+    ctx: &Context<'_>,
+    args: ListTargetsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("target_group", args.target_group.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/targetGroups/{target_group}",
+            &["network"],
+            "target_group",
+        )?;
+    let parent = names
+        .name("projects/{project}/regions/{region}/targetGroups/{target_group}")?;
+    let request = ::origincloud_network::v1beta1::ListTargetsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_targets(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "targets",
+                item: Some("origincloud.network.v1beta1.Target"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-target"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_targets(&client, request.clone()).await.map_err(api_error)?;
+        items.extend(page.targets);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListTargetsResponse {
+            targets: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "targets",
+            item: Some("origincloud.network.v1beta1.Target"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-target"),
+        },
+    )
+}
+async fn call_list_targets(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListTargetsRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListTargetsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetClient::new(client.sdk())
+        .list_targets(request)
+        .await
+}
+/// The flags of `create-target`.
+#[derive(clap::Args, Debug)]
+pub struct CreateTargetArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP", required = true)]
+    pub target_group: Option<String>,
+    /// The network interface that receives the traffic, by its full name: an
+    /// interface of the target group's VPC, in any zone of its region.
+    ///
+    /// Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/networkInterfaces/{network_interface}`. A resource of another scope takes its full name.
+    #[arg(long = "network-interface", value_name = "NAME")]
+    pub network_interface: String,
+    /// The port the interface receives traffic on, 1 to 65535. 0 or not set:
+    /// the target group's port.
+    #[arg(long = "port")]
+    pub port: Option<i32>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of registering the target again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_target(
+    ctx: &Context<'_>,
+    args: CreateTargetArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("target_group", args.target_group.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/targetGroups/{target_group}",
+            &["network"],
+            "target_group",
+        )?;
+    let parent = names
+        .name("projects/{project}/regions/{region}/targetGroups/{target_group}")?;
+    let network_interface = reference(
+        &names,
+        &["projects/{project}/zones/{zone}/networkInterfaces/{network_interface}"],
+        &["network"],
+        "--network-interface",
+        args.network_interface.as_str(),
+    )?;
+    let target = ::origincloud_network::v1beta1::Target {
+        network_interface,
+        port: args.port.unwrap_or_default(),
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateTargetRequest {
+        parent,
+        target: Some(target),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_target(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.Target")
+}
+async fn call_create_target(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateTargetRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::Target>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetClient::new(client.sdk())
+        .create_target(request)
+        .await
+}
+/// The flags of `update-target`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["tag", "no_tags"])
+    )
+)]
+pub struct UpdateTargetArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`. Needed unless `--target` is given a whole name, which has it.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: Option<String>,
+    /// The target to change.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--target-group`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`.
+    #[arg(long = "target", value_name = "TARGET")]
+    pub target: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the target again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_target(
+    ctx: &Context<'_>,
+    args: UpdateTargetArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("target_group", args.target_group.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/targetGroups/{target_group}",
+            &["network"],
+            "target_group",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            Some(args.target.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            args.target.as_str(),
+        )?;
+    let mut target = ::origincloud_network::v1beta1::Target {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if args.no_tags || !args.tag.is_empty() {
+        target.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateTargetRequest {
+        target: Some(target),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_target(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.Target")
+}
+async fn call_update_target(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateTargetRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::Target>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetClient::new(client.sdk())
+        .update_target(request)
+        .await
+}
+/// The flags of `delete-target`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteTargetArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The target group: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}`. Needed unless `--target` is given a whole name, which has it.
+    #[arg(long = "target-group", value_name = "TARGET_GROUP")]
+    pub target_group: Option<String>,
+    /// The target to deregister.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--target-group`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`, or its relative name, `projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`.
+    #[arg(long = "target", value_name = "TARGET")]
+    pub target: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_target(
+    ctx: &Context<'_>,
+    args: DeleteTargetArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("target_group", args.target_group.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/targetGroups/{target_group}",
+            &["network"],
+            "target_group",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            Some(args.target.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}",
+            ],
+            &["network"],
+            "target",
+            args.target.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteTargetRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "target",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_target(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("target", &deleted_name))
+}
+async fn call_delete_target(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteTargetRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::TargetClient::new(client.sdk())
+        .delete_target(request)
+        .await
+}
 /// The flags of `get-vpc`.
 #[derive(clap::Args, Debug)]
 pub struct GetVpcArgs {
@@ -10026,3 +11136,72 @@ async fn call_wait_operation(
         .wait_operation(request)
         .await
 }
+/// A `::origincloud_network::v1beta1::HealthCheck` from its `KEY=VALUE,...` form; a key that is a field only the
+/// JSON form sets says so, naming `json_flag`.
+fn parse_health_check(
+    text: &str,
+    json_flag: &str,
+) -> ::core::result::Result<Keyed<::origincloud_network::v1beta1::HealthCheck>, String> {
+    let pairs = key_values(text)?;
+    let mut out = <::origincloud_network::v1beta1::HealthCheck>::default();
+    for (key, value) in &pairs {
+        let value = value.as_str();
+        match key.as_str() {
+            "protocol" => {
+                out.protocol = key_enum(
+                    "protocol",
+                    value,
+                    &["TCP", "HTTP"],
+                    |v| {
+                        ::origincloud_network::v1beta1::health_check::Protocol::from_str_name(
+                                v,
+                            )
+                            .map(|e| e as i32)
+                    },
+                )?;
+            }
+            "port" => out.port = key_scalar::<i32>("port", value)?,
+            "path" => out.path = value.to_owned(),
+            "expected_status" => out.expected_status = value.to_owned(),
+            "interval" => out.interval = Some(key_duration("interval", value)?),
+            "timeout" => out.timeout = Some(key_duration("timeout", value)?),
+            "healthy_threshold" => {
+                out.healthy_threshold = key_scalar::<i32>("healthy_threshold", value)?;
+            }
+            "unhealthy_threshold" => {
+                out.unhealthy_threshold = key_scalar::<
+                    i32,
+                >("unhealthy_threshold", value)?;
+            }
+            other => {
+                return Err(
+                    unknown_key(
+                        other,
+                        &[
+                            "protocol",
+                            "port",
+                            "path",
+                            "expected_status",
+                            "interval",
+                            "timeout",
+                            "healthy_threshold",
+                            "unhealthy_threshold",
+                        ],
+                        &[],
+                        json_flag,
+                    ),
+                );
+            }
+        }
+    }
+    required_keys(&pairs, &[])?;
+    Ok(Keyed {
+        value: out,
+        given: pairs.into_iter().map(|(key, _)| key).collect(),
+    })
+}
+#[allow(unused_imports)]
+use crate::sdk::runtime::{
+    json_arg, key_duration, key_enum, key_scalar, key_values, notice_reset,
+    required_keys, unknown_key, JsonArg, Keyed,
+};
