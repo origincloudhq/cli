@@ -68,7 +68,7 @@ pub enum Commands {
     #[command(
         name = "create-record-set",
         about = "Creates a record set",
-        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP or a load balancer outside the zone's project, an alias to a load balancer in a private zone, or once the project's or organization's quota of record sets is used up. An alias to a resource that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
+        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP or a network load balancer outside the zone's project, an alias to a network load balancer in a private zone, or once the project's or organization's quota of record sets is used up. An alias to a resource that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
     )]
     CreateRecordSet(CreateRecordSetArgs),
     #[command(
@@ -1065,7 +1065,7 @@ async fn update_record_set(
             notice_reset(
                 "--alias-json",
                 "alias",
-                &["floating_ip", "load_balancer"],
+                &["floating_ip", "network_load_balancer"],
                 &json.1,
             );
             Some(json.0)
