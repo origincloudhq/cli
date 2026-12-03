@@ -80,7 +80,7 @@ pub enum Commands {
     #[command(
         name = "list-roles",
         about = "Lists every predefined role, in catalog order",
-        long_about = "Lists every predefined role, in catalog order."
+        long_about = "Lists every predefined role, in catalog order. Each is named `roles/{role}`: Origin Cloud manages it, and no one can edit it."
     )]
     ListRoles(ListRolesArgs),
     #[command(
