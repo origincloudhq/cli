@@ -210,66 +210,6 @@ pub enum Commands {
     )]
     DeleteInternetGateway(DeleteInternetGatewayArgs),
     #[command(
-        name = "get-load-balancer",
-        about = "Returns a load balancer",
-        long_about = "Returns a load balancer."
-    )]
-    GetLoadBalancer(GetLoadBalancerArgs),
-    #[command(
-        name = "list-load-balancers",
-        about = "Lists the load balancers in a region, oldest first",
-        long_about = "Lists the load balancers in a region, oldest first."
-    )]
-    ListLoadBalancers(ListLoadBalancersArgs),
-    #[command(
-        name = "create-load-balancer",
-        about = "Creates a load balancer with a zonal part in each zone named",
-        long_about = "Creates a load balancer with a zonal part in each zone named. An internet-facing part holds the Floating IP it names until the load balancer is deleted: refused with `FAILED_PRECONDITION` when the address is associated with a network interface or held by a NAT gateway, a VPN connection or another load balancer. An internal part takes an address of its subnet. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range, and once the project's or organization's `max_load_balancers` quota is used up, 10 by default. The operation is done once the change is recorded; the load balancer is `PROVISIONING` until it serves."
-    )]
-    CreateLoadBalancer(CreateLoadBalancerArgs),
-    #[command(
-        name = "update-load-balancer",
-        about = "Changes a load balancer's tags",
-        long_about = "Changes a load balancer's tags. Its scheme and zonal parts never change. The operation is done once the change is recorded."
-    )]
-    UpdateLoadBalancer(UpdateLoadBalancerArgs),
-    #[command(
-        name = "delete-load-balancer",
-        about = "Deletes a load balancer with its listeners",
-        long_about = "Deletes a load balancer with its listeners. Its Floating IPs stay allocated, free to hold again; an internal part's address goes back to its subnet. The operation is done once the change is recorded."
-    )]
-    DeleteLoadBalancer(DeleteLoadBalancerArgs),
-    #[command(
-        name = "get-listener",
-        about = "Returns a listener",
-        long_about = "Returns a listener."
-    )]
-    GetListener(GetListenerArgs),
-    #[command(
-        name = "list-listeners",
-        about = "Lists a load balancer's listeners, oldest first",
-        long_about = "Lists a load balancer's listeners, oldest first."
-    )]
-    ListListeners(ListListenersArgs),
-    #[command(
-        name = "create-listener",
-        about = "Creates a listener",
-        long_about = "Creates a listener. Its target group has to be in the load balancer's VPC and of the listener's protocol. A second listener on the same protocol and port is refused with `FAILED_PRECONDITION`. A load balancer holds at most 10 listeners by default, as the `max_listeners_per_load_balancer` quota sets; more are refused with `INVALID_ARGUMENT`. The operation is done once the change is recorded."
-    )]
-    CreateListener(CreateListenerArgs),
-    #[command(
-        name = "update-listener",
-        about = "Changes a listener's target group and tags; its protocol and port never change",
-        long_about = "Changes a listener's target group and tags; its protocol and port never change. The new target group has to be in the load balancer's VPC and of the listener's protocol. The operation is done once the change is recorded."
-    )]
-    UpdateListener(UpdateListenerArgs),
-    #[command(
-        name = "delete-listener",
-        about = "Deletes a listener",
-        long_about = "Deletes a listener. The operation is done once the change is recorded."
-    )]
-    DeleteListener(DeleteListenerArgs),
-    #[command(
         name = "get-nat-gateway",
         about = "Returns a NAT gateway",
         long_about = "Returns a NAT gateway."
@@ -329,6 +269,66 @@ pub enum Commands {
         long_about = "Deletes a network interface with its security group associations. Refused while it is attached to an instance or a floating IP is associated with it. The operation is done once the change is recorded; the network applies it within seconds."
     )]
     DeleteNetworkInterface(DeleteNetworkInterfaceArgs),
+    #[command(
+        name = "get-network-load-balancer",
+        about = "Returns a network load balancer",
+        long_about = "Returns a network load balancer."
+    )]
+    GetNetworkLoadBalancer(GetNetworkLoadBalancerArgs),
+    #[command(
+        name = "list-network-load-balancers",
+        about = "Lists the network load balancers in a region, oldest first",
+        long_about = "Lists the network load balancers in a region, oldest first."
+    )]
+    ListNetworkLoadBalancers(ListNetworkLoadBalancersArgs),
+    #[command(
+        name = "create-network-load-balancer",
+        about = "Creates a network load balancer with a zonal part in each zone named",
+        long_about = "Creates a network load balancer with a zonal part in each zone named. An internet-facing part holds the Floating IP it names until the network load balancer is deleted: refused with `FAILED_PRECONDITION` when the address is associated with a network interface or held by a NAT gateway, a VPN connection or another network load balancer. An internal part takes an address of its subnet. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range, and once the project's or organization's `max_load_balancers` quota is used up, 10 by default. The operation is done once the change is recorded; the network load balancer is `PROVISIONING` until it serves."
+    )]
+    CreateNetworkLoadBalancer(CreateNetworkLoadBalancerArgs),
+    #[command(
+        name = "update-network-load-balancer",
+        about = "Changes a network load balancer's tags",
+        long_about = "Changes a network load balancer's tags. Its scheme and zonal parts never change. The operation is done once the change is recorded."
+    )]
+    UpdateNetworkLoadBalancer(UpdateNetworkLoadBalancerArgs),
+    #[command(
+        name = "delete-network-load-balancer",
+        about = "Deletes a network load balancer with its listeners",
+        long_about = "Deletes a network load balancer with its listeners. Its Floating IPs stay allocated, free to hold again; an internal part's address goes back to its subnet. The operation is done once the change is recorded."
+    )]
+    DeleteNetworkLoadBalancer(DeleteNetworkLoadBalancerArgs),
+    #[command(
+        name = "get-listener",
+        about = "Returns a listener",
+        long_about = "Returns a listener."
+    )]
+    GetListener(GetListenerArgs),
+    #[command(
+        name = "list-listeners",
+        about = "Lists a network load balancer's listeners, oldest first",
+        long_about = "Lists a network load balancer's listeners, oldest first."
+    )]
+    ListListeners(ListListenersArgs),
+    #[command(
+        name = "create-listener",
+        about = "Creates a listener",
+        long_about = "Creates a listener. Its target group has to be in the network load balancer's VPC and of the listener's protocol. A second listener on the same protocol and port is refused with `FAILED_PRECONDITION`. A network load balancer holds at most 10 listeners by default, as the `max_listeners_per_load_balancer` quota sets; more are refused with `INVALID_ARGUMENT`. The operation is done once the change is recorded."
+    )]
+    CreateListener(CreateListenerArgs),
+    #[command(
+        name = "update-listener",
+        about = "Changes a listener's target group and tags; its protocol and port never change",
+        long_about = "Changes a listener's target group and tags; its protocol and port never change. The new target group has to be in the network load balancer's VPC and of the listener's protocol. The operation is done once the change is recorded."
+    )]
+    UpdateListener(UpdateListenerArgs),
+    #[command(
+        name = "delete-listener",
+        about = "Deletes a listener",
+        long_about = "Deletes a listener. The operation is done once the change is recorded."
+    )]
+    DeleteListener(DeleteListenerArgs),
     #[command(
         name = "get-resolver-policy",
         about = "Returns a resolver policy",
@@ -602,7 +602,7 @@ pub enum Commands {
     #[command(
         name = "delete-target-group",
         about = "Deletes a target group and deregisters its targets",
-        long_about = "Deletes a target group and deregisters its targets. Refused with `FAILED_PRECONDITION` while a load balancer's listener forwards to it. The operation is done once the change is recorded."
+        long_about = "Deletes a target group and deregisters its targets. Refused with `FAILED_PRECONDITION` while a network load balancer's listener forwards to it. The operation is done once the change is recorded."
     )]
     DeleteTargetGroup(DeleteTargetGroupArgs),
     #[command(
@@ -792,16 +792,6 @@ pub async fn run(
         Commands::CreateInternetGateway(args) => create_internet_gateway(ctx, args).await,
         Commands::UpdateInternetGateway(args) => update_internet_gateway(ctx, args).await,
         Commands::DeleteInternetGateway(args) => delete_internet_gateway(ctx, args).await,
-        Commands::GetLoadBalancer(args) => get_load_balancer(ctx, args).await,
-        Commands::ListLoadBalancers(args) => list_load_balancers(ctx, args).await,
-        Commands::CreateLoadBalancer(args) => create_load_balancer(ctx, args).await,
-        Commands::UpdateLoadBalancer(args) => update_load_balancer(ctx, args).await,
-        Commands::DeleteLoadBalancer(args) => delete_load_balancer(ctx, args).await,
-        Commands::GetListener(args) => get_listener(ctx, args).await,
-        Commands::ListListeners(args) => list_listeners(ctx, args).await,
-        Commands::CreateListener(args) => create_listener(ctx, args).await,
-        Commands::UpdateListener(args) => update_listener(ctx, args).await,
-        Commands::DeleteListener(args) => delete_listener(ctx, args).await,
         Commands::GetNatGateway(args) => get_nat_gateway(ctx, args).await,
         Commands::ListNatGateways(args) => list_nat_gateways(ctx, args).await,
         Commands::CreateNatGateway(args) => create_nat_gateway(ctx, args).await,
@@ -818,6 +808,26 @@ pub async fn run(
         Commands::DeleteNetworkInterface(args) => {
             delete_network_interface(ctx, args).await
         }
+        Commands::GetNetworkLoadBalancer(args) => {
+            get_network_load_balancer(ctx, args).await
+        }
+        Commands::ListNetworkLoadBalancers(args) => {
+            list_network_load_balancers(ctx, args).await
+        }
+        Commands::CreateNetworkLoadBalancer(args) => {
+            create_network_load_balancer(ctx, args).await
+        }
+        Commands::UpdateNetworkLoadBalancer(args) => {
+            update_network_load_balancer(ctx, args).await
+        }
+        Commands::DeleteNetworkLoadBalancer(args) => {
+            delete_network_load_balancer(ctx, args).await
+        }
+        Commands::GetListener(args) => get_listener(ctx, args).await,
+        Commands::ListListeners(args) => list_listeners(ctx, args).await,
+        Commands::CreateListener(args) => create_listener(ctx, args).await,
+        Commands::UpdateListener(args) => update_listener(ctx, args).await,
+        Commands::DeleteListener(args) => delete_listener(ctx, args).await,
         Commands::GetResolverPolicy(args) => get_resolver_policy(ctx, args).await,
         Commands::ListResolverPolicies(args) => list_resolver_policies(ctx, args).await,
         Commands::CreateResolverPolicy(args) => create_resolver_policy(ctx, args).await,
@@ -3793,958 +3803,6 @@ async fn call_delete_internet_gateway(
         .delete_internet_gateway(request)
         .await
 }
-/// The flags of `get-load-balancer`.
-#[derive(clap::Args, Debug)]
-pub struct GetLoadBalancerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer to return.
-    ///
-    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: String,
-}
-async fn get_load_balancer(
-    ctx: &Context<'_>,
-    args: GetLoadBalancerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            Some(args.load_balancer.as_str()),
-        )?;
-    let name = names
-        .target(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            args.load_balancer.as_str(),
-        )?;
-    let request = ::origincloud_network::v1beta1::GetLoadBalancerRequest {
-        name,
-    };
-    let client = ctx.client()?;
-    let response = call_get_load_balancer(&client, request).await.map_err(api_error)?;
-    json(&response, "origincloud.network.v1beta1.LoadBalancer")
-}
-async fn call_get_load_balancer(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::GetLoadBalancerRequest,
-) -> ::core::result::Result<
-    ::origincloud_network::v1beta1::LoadBalancer,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::LoadBalancerClient::new(client.sdk())
-        .get_load_balancer(request)
-        .await
-}
-/// The flags of `list-load-balancers`.
-#[derive(clap::Args, Debug)]
-pub struct ListLoadBalancersArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The most load balancers to return; the server clamps it, and 0 means
-    /// its default.
-    ///
-    /// Without `--page-size` or `--page-token`, every page is listed.
-    #[arg(long = "page-size")]
-    pub page_size: Option<i32>,
-    /// A previous response's `nextPageToken`, for the page after it.
-    ///
-    /// Without `--page-size` or `--page-token`, every page is listed.
-    #[arg(long = "page-token")]
-    pub page_token: Option<String>,
-}
-async fn list_load_balancers(
-    ctx: &Context<'_>,
-    args: ListLoadBalancersArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    let parent = names.name("projects/{project}/regions/{region}")?;
-    let request = ::origincloud_network::v1beta1::ListLoadBalancersRequest {
-        parent,
-        page_size: args.page_size.unwrap_or_default(),
-        page_token: args.page_token.clone().unwrap_or_default(),
-    };
-    let client = ctx.client()?;
-    let listed: Vec<String> = vec![request.parent.clone()];
-    if args.page_size.is_some() || args.page_token.is_some() {
-        let page = call_list_load_balancers(&client, request).await.map_err(api_error)?;
-        return list_json(
-            &page,
-            Listing {
-                field: "loadBalancers",
-                item: Some("origincloud.network.v1beta1.LoadBalancer"),
-                columns: &[],
-                parents: listed,
-                create: Some("origin network create-load-balancer"),
-            },
-        );
-    }
-    let mut request = request;
-    let mut items = Vec::new();
-    loop {
-        let page = call_list_load_balancers(&client, request.clone())
-            .await
-            .map_err(api_error)?;
-        items.extend(page.load_balancers);
-        if page.next_page_token.is_empty() {
-            break;
-        }
-        request.page_token = page.next_page_token;
-    }
-    list_json(
-        &::origincloud_network::v1beta1::ListLoadBalancersResponse {
-            load_balancers: items,
-            ..::core::default::Default::default()
-        },
-        Listing {
-            field: "loadBalancers",
-            item: Some("origincloud.network.v1beta1.LoadBalancer"),
-            columns: &[],
-            parents: listed,
-            create: Some("origin network create-load-balancer"),
-        },
-    )
-}
-async fn call_list_load_balancers(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::ListLoadBalancersRequest,
-) -> ::core::result::Result<
-    ::origincloud_network::v1beta1::ListLoadBalancersResponse,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::LoadBalancerClient::new(client.sdk())
-        .list_load_balancers(request)
-        .await
-}
-/// The flags of `create-load-balancer`.
-#[derive(clap::Args, Debug)]
-pub struct CreateLoadBalancerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// Who can reach the load balancer.
-    #[arg(long = "scheme", value_parser = ["INTERNET_FACING", "INTERNAL"])]
-    pub scheme: String,
-    #[arg(
-        long = "zonal-part",
-        long_help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC. Fixed at creation: no part is added, removed or changed later.\n\nOne element as comma-separated KEY=VALUE pairs; repeat the flag for more. A key is a field's name, with `_` or `-`. The keys:\n\n`subnet`, required: The subnet the part is in, by its full name: a subnet of the same project, in a zone of the load balancer's region. The part's zone is the subnet's. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.\n\n`floating_ip`: The Floating IP an internet-facing part is reached on, by its full name: one of the same project, in the subnet's zone, not associated with a network interface and held by nothing else. Required for an internet-facing load balancer, refused for an internal one. Deleting the load balancer keeps the Floating IP. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--zonal-parts-json` too.",
-        help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC: one element per flag, as KEY=VALUE pairs; the list is sent whole",
-        value_name = "KEY=VALUE,...",
-        value_parser = |text:&str|parse_zonal_part(text, "--zonal-parts-json"),
-        conflicts_with = "zonal_parts_json",
-        required_unless_present = "zonal_parts_json"
-    )]
-    pub zonal_part: Vec<Keyed<::origincloud_network::v1beta1::ZonalPart>>,
-    #[arg(
-        long = "zonal-parts-json",
-        long_help = "The whole list as the API's JSON, an array of objects whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. A resource name in it is a full name, `//{service}.origincloudapis.eu/{name}`, never a relative name or an id, as in its KEY=VALUE form. Instead of `--zonal-part`.",
-        help = "Zonal parts as JSON; sent whole",
-        value_name = "JSON",
-        value_parser = |text:&str|json_arg::<Vec<::origincloud_network::v1beta1::ZonalPart>>(
-            text,
-            "origincloud.network.v1beta1.ZonalPart"
-        )
-    )]
-    pub zonal_parts_json: Option<
-        JsonArg<Vec<::origincloud_network::v1beta1::ZonalPart>>,
-    >,
-    /// Labels of your own, at most 50. The `origin:name` tag is the name the
-    /// console shows.
-    ///
-    /// As KEY=VALUE; repeat for more.
-    #[arg(long = "tag", value_name = "KEY=VALUE")]
-    pub tag: Vec<TagArg>,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of creating a second load balancer. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-}
-async fn create_load_balancer(
-    ctx: &Context<'_>,
-    args: CreateLoadBalancerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    let parent = names.name("projects/{project}/regions/{region}")?;
-    let mut zonal_parts = match args.zonal_parts_json {
-        Some(json) => json.0,
-        None => {
-            let items: Vec<_> = args
-                .zonal_part
-                .into_iter()
-                .map(|keyed| keyed.value)
-                .collect();
-            items
-        }
-    };
-    for item in &mut zonal_parts {
-        if !item.subnet.is_empty() {
-            item.subnet = reference(
-                &names,
-                &["projects/{project}/zones/{zone}/subnets/{subnet}"],
-                &["network"],
-                "--zonal-part subnet",
-                item.subnet.as_str(),
-            )?;
-        }
-        if !item.floating_ip.is_empty() {
-            item.floating_ip = reference(
-                &names,
-                &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
-                &["network"],
-                "--zonal-part floating_ip",
-                item.floating_ip.as_str(),
-            )?;
-        }
-    }
-    let load_balancer = ::origincloud_network::v1beta1::LoadBalancer {
-        scheme: ::origincloud_network::v1beta1::load_balancer::Scheme::from_str_name(
-                &args.scheme,
-            )
-            .map_or(0, |v| v as i32),
-        zonal_parts,
-        tags: tags(&args.tag),
-        ..::core::default::Default::default()
-    };
-    let request = ::origincloud_network::v1beta1::CreateLoadBalancerRequest {
-        parent,
-        load_balancer: Some(load_balancer),
-        request_id: args.request_id.clone().unwrap_or_default(),
-    };
-    let client = ctx.client()?;
-    let response = call_create_load_balancer(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    let result = wait(ctx, &mut operation).await?;
-    json(&result, "origincloud.network.v1beta1.LoadBalancer")
-}
-async fn call_create_load_balancer(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::CreateLoadBalancerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_network::v1beta1::LoadBalancer>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::LoadBalancerClient::new(client.sdk())
-        .create_load_balancer(request)
-        .await
-}
-/// The flags of `update-load-balancer`.
-#[derive(clap::Args, Debug)]
-#[command(
-    group(
-        clap::ArgGroup::new(
-            "changes"
-        ).required(true).multiple(true).args(["tag", "no_tags"])
-    )
-)]
-pub struct UpdateLoadBalancerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer to change.
-    ///
-    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: String,
-    /// Labels of your own, at most 50. The `origin:name` tag is the name the
-    /// console shows.
-    ///
-    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
-    #[arg(long = "tag", value_name = "KEY=VALUE")]
-    pub tag: Vec<TagArg>,
-    /// Remove all of its tags.
-    #[arg(long = "no-tags", conflicts_with = "tag")]
-    pub no_tags: bool,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of changing the load balancer again. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-}
-async fn update_load_balancer(
-    ctx: &Context<'_>,
-    args: UpdateLoadBalancerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            Some(args.load_balancer.as_str()),
-        )?;
-    let name = names
-        .target(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            args.load_balancer.as_str(),
-        )?;
-    let mut load_balancer = ::origincloud_network::v1beta1::LoadBalancer {
-        name: name.clone(),
-        ..::core::default::Default::default()
-    };
-    let mut paths: Vec<String> = Vec::new();
-    if args.no_tags || !args.tag.is_empty() {
-        load_balancer.tags = tags(&args.tag);
-        paths.push("tags".to_owned());
-    }
-    let request = ::origincloud_network::v1beta1::UpdateLoadBalancerRequest {
-        load_balancer: Some(load_balancer),
-        request_id: args.request_id.clone().unwrap_or_default(),
-        update_mask: Some(::origincloud_core::protobuf::FieldMask {
-            paths,
-        }),
-    };
-    let client = ctx.client()?;
-    let response = call_update_load_balancer(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    let result = wait(ctx, &mut operation).await?;
-    json(&result, "origincloud.network.v1beta1.LoadBalancer")
-}
-async fn call_update_load_balancer(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::UpdateLoadBalancerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_network::v1beta1::LoadBalancer>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::LoadBalancerClient::new(client.sdk())
-        .update_load_balancer(request)
-        .await
-}
-/// The flags of `delete-load-balancer`.
-#[derive(clap::Args, Debug)]
-pub struct DeleteLoadBalancerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer to delete.
-    ///
-    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: String,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-    #[command(flatten)]
-    pub confirmation: confirm::Confirmation,
-}
-async fn delete_load_balancer(
-    ctx: &Context<'_>,
-    args: DeleteLoadBalancerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            Some(args.load_balancer.as_str()),
-        )?;
-    let name = names
-        .target(
-            &["projects/{project}/regions/{region}/loadBalancers/{load_balancer}"],
-            &["network"],
-            "load-balancer",
-            args.load_balancer.as_str(),
-        )?;
-    let request = ::origincloud_network::v1beta1::DeleteLoadBalancerRequest {
-        name,
-        request_id: args.request_id.clone().unwrap_or_default(),
-    };
-    let confirmed = confirm::require(
-        args.confirmation,
-        confirm::Destructive {
-            verb: "delete",
-            what: "load balancer",
-            target: &request.name,
-            consequence: "It can't be restored.",
-        },
-    )?;
-    let deleted_name = request.name.clone();
-    let client = ctx.confirmed_client(confirmed)?;
-    let response = call_delete_load_balancer(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    wait(ctx, &mut operation).await?;
-    Ok(deleted("load balancer", &deleted_name))
-}
-async fn call_delete_load_balancer(
-    client: &ConfirmedClient,
-    request: ::origincloud_network::v1beta1::DeleteLoadBalancerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::LoadBalancerClient::new(client.sdk())
-        .delete_load_balancer(request)
-        .await
-}
-/// The flags of `get-listener`.
-#[derive(clap::Args, Debug)]
-pub struct GetListenerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: Option<String>,
-    /// The listener to return.
-    ///
-    /// Its id, completed with `--project` and `--region` and `--load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`.
-    #[arg(long = "listener", value_name = "LISTENER")]
-    pub listener: String,
-}
-async fn get_listener(
-    ctx: &Context<'_>,
-    args: GetListenerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[
-                ("project", args.project.as_deref()),
-                ("region", args.region.as_deref()),
-                ("load_balancer", args.load_balancer.as_deref()),
-            ],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn_part(
-            "projects/{project}/regions/{region}/loadBalancers/{load_balancer}",
-            &["network"],
-            "load_balancer",
-        )?;
-    names
-        .learn(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            Some(args.listener.as_str()),
-        )?;
-    let name = names
-        .target(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            args.listener.as_str(),
-        )?;
-    let request = ::origincloud_network::v1beta1::GetListenerRequest {
-        name,
-    };
-    let client = ctx.client()?;
-    let response = call_get_listener(&client, request).await.map_err(api_error)?;
-    json(&response, "origincloud.network.v1beta1.Listener")
-}
-async fn call_get_listener(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::GetListenerRequest,
-) -> ::core::result::Result<
-    ::origincloud_network::v1beta1::Listener,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
-        .get_listener(request)
-        .await
-}
-/// The flags of `list-listeners`.
-#[derive(clap::Args, Debug)]
-pub struct ListListenersArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER", required = true)]
-    pub load_balancer: Option<String>,
-    /// The most listeners to return; the server clamps it, and 0 means its
-    /// default.
-    ///
-    /// Without `--page-size` or `--page-token`, every page is listed.
-    #[arg(long = "page-size")]
-    pub page_size: Option<i32>,
-    /// A previous response's `nextPageToken`, for the page after it.
-    ///
-    /// Without `--page-size` or `--page-token`, every page is listed.
-    #[arg(long = "page-token")]
-    pub page_token: Option<String>,
-}
-async fn list_listeners(
-    ctx: &Context<'_>,
-    args: ListListenersArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[
-                ("project", args.project.as_deref()),
-                ("region", args.region.as_deref()),
-                ("load_balancer", args.load_balancer.as_deref()),
-            ],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn_part(
-            "projects/{project}/regions/{region}/loadBalancers/{load_balancer}",
-            &["network"],
-            "load_balancer",
-        )?;
-    let parent = names
-        .name("projects/{project}/regions/{region}/loadBalancers/{load_balancer}")?;
-    let request = ::origincloud_network::v1beta1::ListListenersRequest {
-        parent,
-        page_size: args.page_size.unwrap_or_default(),
-        page_token: args.page_token.clone().unwrap_or_default(),
-    };
-    let client = ctx.client()?;
-    let listed: Vec<String> = vec![request.parent.clone()];
-    if args.page_size.is_some() || args.page_token.is_some() {
-        let page = call_list_listeners(&client, request).await.map_err(api_error)?;
-        return list_json(
-            &page,
-            Listing {
-                field: "listeners",
-                item: Some("origincloud.network.v1beta1.Listener"),
-                columns: &[],
-                parents: listed,
-                create: Some("origin network create-listener"),
-            },
-        );
-    }
-    let mut request = request;
-    let mut items = Vec::new();
-    loop {
-        let page = call_list_listeners(&client, request.clone())
-            .await
-            .map_err(api_error)?;
-        items.extend(page.listeners);
-        if page.next_page_token.is_empty() {
-            break;
-        }
-        request.page_token = page.next_page_token;
-    }
-    list_json(
-        &::origincloud_network::v1beta1::ListListenersResponse {
-            listeners: items,
-            ..::core::default::Default::default()
-        },
-        Listing {
-            field: "listeners",
-            item: Some("origincloud.network.v1beta1.Listener"),
-            columns: &[],
-            parents: listed,
-            create: Some("origin network create-listener"),
-        },
-    )
-}
-async fn call_list_listeners(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::ListListenersRequest,
-) -> ::core::result::Result<
-    ::origincloud_network::v1beta1::ListListenersResponse,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
-        .list_listeners(request)
-        .await
-}
-/// The flags of `create-listener`.
-#[derive(clap::Args, Debug)]
-pub struct CreateListenerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER", required = true)]
-    pub load_balancer: Option<String>,
-    /// The traffic the listener accepts.
-    #[arg(long = "protocol", value_parser = ["TCP", "UDP"])]
-    pub protocol: String,
-    /// The port the listener accepts connections on, 1 to 65535.
-    #[arg(long = "port")]
-    pub port: i32,
-    /// The target group the connections are forwarded to, by its full name:
-    /// one in the load balancer's VPC, of the listener's protocol.
-    ///
-    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`. A resource of another scope takes its full name.
-    #[arg(long = "target-group", value_name = "NAME")]
-    pub target_group: String,
-    /// Labels of your own, at most 50. The `origin:name` tag is the name the
-    /// console shows.
-    ///
-    /// As KEY=VALUE; repeat for more.
-    #[arg(long = "tag", value_name = "KEY=VALUE")]
-    pub tag: Vec<TagArg>,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of creating a second listener. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-}
-async fn create_listener(
-    ctx: &Context<'_>,
-    args: CreateListenerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[
-                ("project", args.project.as_deref()),
-                ("region", args.region.as_deref()),
-                ("load_balancer", args.load_balancer.as_deref()),
-            ],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn_part(
-            "projects/{project}/regions/{region}/loadBalancers/{load_balancer}",
-            &["network"],
-            "load_balancer",
-        )?;
-    let parent = names
-        .name("projects/{project}/regions/{region}/loadBalancers/{load_balancer}")?;
-    let target_group = reference(
-        &names,
-        &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
-        &["network"],
-        "--target-group",
-        args.target_group.as_str(),
-    )?;
-    let listener = ::origincloud_network::v1beta1::Listener {
-        protocol: ::origincloud_network::v1beta1::listener::Protocol::from_str_name(
-                &args.protocol,
-            )
-            .map_or(0, |v| v as i32),
-        port: args.port,
-        target_group,
-        tags: tags(&args.tag),
-        ..::core::default::Default::default()
-    };
-    let request = ::origincloud_network::v1beta1::CreateListenerRequest {
-        parent,
-        listener: Some(listener),
-        request_id: args.request_id.clone().unwrap_or_default(),
-    };
-    let client = ctx.client()?;
-    let response = call_create_listener(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    let result = wait(ctx, &mut operation).await?;
-    json(&result, "origincloud.network.v1beta1.Listener")
-}
-async fn call_create_listener(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::CreateListenerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_network::v1beta1::Listener>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
-        .create_listener(request)
-        .await
-}
-/// The flags of `update-listener`.
-#[derive(clap::Args, Debug)]
-#[command(
-    group(
-        clap::ArgGroup::new(
-            "changes"
-        ).required(true).multiple(true).args(["target_group", "tag", "no_tags"])
-    )
-)]
-pub struct UpdateListenerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: Option<String>,
-    /// The listener to change.
-    ///
-    /// Its id, completed with `--project` and `--region` and `--load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`.
-    #[arg(long = "listener", value_name = "LISTENER")]
-    pub listener: String,
-    /// The target group the connections are forwarded to, by its full name:
-    /// one in the load balancer's VPC, of the listener's protocol.
-    ///
-    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`. A resource of another scope takes its full name.
-    ///
-    /// Left as it is when not given.
-    #[arg(long = "target-group", value_name = "NAME")]
-    pub target_group: Option<String>,
-    /// Labels of your own, at most 50. The `origin:name` tag is the name the
-    /// console shows.
-    ///
-    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
-    #[arg(long = "tag", value_name = "KEY=VALUE")]
-    pub tag: Vec<TagArg>,
-    /// Remove all of its tags.
-    #[arg(long = "no-tags", conflicts_with = "tag")]
-    pub no_tags: bool,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of changing the listener again. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-}
-async fn update_listener(
-    ctx: &Context<'_>,
-    args: UpdateListenerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[
-                ("project", args.project.as_deref()),
-                ("region", args.region.as_deref()),
-                ("load_balancer", args.load_balancer.as_deref()),
-            ],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn_part(
-            "projects/{project}/regions/{region}/loadBalancers/{load_balancer}",
-            &["network"],
-            "load_balancer",
-        )?;
-    names
-        .learn(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            Some(args.listener.as_str()),
-        )?;
-    let name = names
-        .target(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            args.listener.as_str(),
-        )?;
-    let mut listener = ::origincloud_network::v1beta1::Listener {
-        name: name.clone(),
-        ..::core::default::Default::default()
-    };
-    let mut paths: Vec<String> = Vec::new();
-    if let Some(value) = args.target_group.as_deref() {
-        listener.target_group = reference(
-            &names,
-            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
-            &["network"],
-            "--target-group",
-            value,
-        )?;
-        paths.push("target_group".to_owned());
-    }
-    if args.no_tags || !args.tag.is_empty() {
-        listener.tags = tags(&args.tag);
-        paths.push("tags".to_owned());
-    }
-    let request = ::origincloud_network::v1beta1::UpdateListenerRequest {
-        listener: Some(listener),
-        request_id: args.request_id.clone().unwrap_or_default(),
-        update_mask: Some(::origincloud_core::protobuf::FieldMask {
-            paths,
-        }),
-    };
-    let client = ctx.client()?;
-    let response = call_update_listener(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    let result = wait(ctx, &mut operation).await?;
-    json(&result, "origincloud.network.v1beta1.Listener")
-}
-async fn call_update_listener(
-    client: &ReadClient,
-    request: ::origincloud_network::v1beta1::UpdateListenerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_network::v1beta1::Listener>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
-        .update_listener(request)
-        .await
-}
-/// The flags of `delete-listener`.
-#[derive(clap::Args, Debug)]
-pub struct DeleteListenerArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
-    #[arg(long = "region", value_name = "REGION")]
-    pub region: Option<String>,
-    /// The load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
-    #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
-    pub load_balancer: Option<String>,
-    /// The listener to delete.
-    ///
-    /// Its id, completed with `--project` and `--region` and `--load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}`.
-    #[arg(long = "listener", value_name = "LISTENER")]
-    pub listener: String,
-    /// A UUID; a repeat with the same id returns the first request's
-    /// operation. One is generated when not given.
-    #[arg(long = "request-id")]
-    pub request_id: Option<String>,
-    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-    #[command(flatten)]
-    pub confirmation: confirm::Confirmation,
-}
-async fn delete_listener(
-    ctx: &Context<'_>,
-    args: DeleteListenerArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(
-            &[
-                ("project", args.project.as_deref()),
-                ("region", args.region.as_deref()),
-                ("load_balancer", args.load_balancer.as_deref()),
-            ],
-        );
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn_part(
-            "projects/{project}/regions/{region}/loadBalancers/{load_balancer}",
-            &["network"],
-            "load_balancer",
-        )?;
-    names
-        .learn(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            Some(args.listener.as_str()),
-        )?;
-    let name = names
-        .target(
-            &[
-                "projects/{project}/regions/{region}/loadBalancers/{load_balancer}/listeners/{listener}",
-            ],
-            &["network"],
-            "listener",
-            args.listener.as_str(),
-        )?;
-    let request = ::origincloud_network::v1beta1::DeleteListenerRequest {
-        name,
-        request_id: args.request_id.clone().unwrap_or_default(),
-    };
-    let confirmed = confirm::require(
-        args.confirmation,
-        confirm::Destructive {
-            verb: "delete",
-            what: "listener",
-            target: &request.name,
-            consequence: "It can't be restored.",
-        },
-    )?;
-    let deleted_name = request.name.clone();
-    let client = ctx.confirmed_client(confirmed)?;
-    let response = call_delete_listener(&client, request).await.map_err(api_error)?;
-    let mut operation = response;
-    if args.no_wait {
-        return json(operation.raw(), OPERATION);
-    }
-    wait(ctx, &mut operation).await?;
-    Ok(deleted("listener", &deleted_name))
-}
-async fn call_delete_listener(
-    client: &ConfirmedClient,
-    request: ::origincloud_network::v1beta1::DeleteListenerRequest,
-) -> ::core::result::Result<
-    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
-        .delete_listener(request)
-        .await
-}
 /// The flags of `get-nat-gateway`.
 #[derive(clap::Args, Debug)]
 pub struct GetNatGatewayArgs {
@@ -5665,6 +4723,992 @@ async fn call_delete_network_interface(
 > {
     ::origincloud_network::v1beta1::NetworkInterfaceClient::new(client.sdk())
         .delete_network_interface(request)
+        .await
+}
+/// The flags of `get-network-load-balancer`.
+#[derive(clap::Args, Debug)]
+pub struct GetNetworkLoadBalancerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer to return.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: String,
+}
+async fn get_network_load_balancer(
+    ctx: &Context<'_>,
+    args: GetNetworkLoadBalancerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            Some(args.network_load_balancer.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            args.network_load_balancer.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetNetworkLoadBalancerRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_network_load_balancer(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.NetworkLoadBalancer")
+}
+async fn call_get_network_load_balancer(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetNetworkLoadBalancerRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::NetworkLoadBalancer,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerClient::new(client.sdk())
+        .get_network_load_balancer(request)
+        .await
+}
+/// The flags of `list-network-load-balancers`.
+#[derive(clap::Args, Debug)]
+pub struct ListNetworkLoadBalancersArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The most network load balancers to return; the server clamps it, and 0
+    /// means its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_network_load_balancers(
+    ctx: &Context<'_>,
+    args: ListNetworkLoadBalancersArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let request = ::origincloud_network::v1beta1::ListNetworkLoadBalancersRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_network_load_balancers(&client, request)
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "networkLoadBalancers",
+                item: Some("origincloud.network.v1beta1.NetworkLoadBalancer"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-network-load-balancer"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_network_load_balancers(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.network_load_balancers);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListNetworkLoadBalancersResponse {
+            network_load_balancers: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "networkLoadBalancers",
+            item: Some("origincloud.network.v1beta1.NetworkLoadBalancer"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-network-load-balancer"),
+        },
+    )
+}
+async fn call_list_network_load_balancers(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListNetworkLoadBalancersRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListNetworkLoadBalancersResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerClient::new(client.sdk())
+        .list_network_load_balancers(request)
+        .await
+}
+/// The flags of `create-network-load-balancer`.
+#[derive(clap::Args, Debug)]
+pub struct CreateNetworkLoadBalancerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// Who can reach the network load balancer.
+    #[arg(long = "scheme", value_parser = ["INTERNET_FACING", "INTERNAL"])]
+    pub scheme: String,
+    #[arg(
+        long = "zonal-part",
+        long_help = "The network load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC. Fixed at creation: no part is added, removed or changed later.\n\nOne element as comma-separated KEY=VALUE pairs; repeat the flag for more. A key is a field's name, with `_` or `-`. The keys:\n\n`subnet`, required: The subnet the part is in, by its full name: a subnet of the same project, in a zone of the network load balancer's region. The part's zone is the subnet's. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.\n\n`floating_ip`: The Floating IP an internet-facing part is reached on, by its full name: one of the same project, in the subnet's zone, not associated with a network interface and held by nothing else. Required for an internet-facing network load balancer, refused for an internal one. Deleting the network load balancer keeps the Floating IP. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--zonal-parts-json` too.",
+        help = "The network load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC: one element per flag, as KEY=VALUE pairs; the list is sent whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_zonal_part(text, "--zonal-parts-json"),
+        conflicts_with = "zonal_parts_json",
+        required_unless_present = "zonal_parts_json"
+    )]
+    pub zonal_part: Vec<Keyed<::origincloud_network::v1beta1::ZonalPart>>,
+    #[arg(
+        long = "zonal-parts-json",
+        long_help = "The whole list as the API's JSON, an array of objects whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. A resource name in it is a full name, `//{service}.origincloudapis.eu/{name}`, never a relative name or an id, as in its KEY=VALUE form. Instead of `--zonal-part`.",
+        help = "Zonal parts as JSON; sent whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<Vec<::origincloud_network::v1beta1::ZonalPart>>(
+            text,
+            "origincloud.network.v1beta1.ZonalPart"
+        )
+    )]
+    pub zonal_parts_json: Option<
+        JsonArg<Vec<::origincloud_network::v1beta1::ZonalPart>>,
+    >,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second network load balancer. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_network_load_balancer(
+    ctx: &Context<'_>,
+    args: CreateNetworkLoadBalancerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let mut zonal_parts = match args.zonal_parts_json {
+        Some(json) => json.0,
+        None => {
+            let items: Vec<_> = args
+                .zonal_part
+                .into_iter()
+                .map(|keyed| keyed.value)
+                .collect();
+            items
+        }
+    };
+    for item in &mut zonal_parts {
+        if !item.subnet.is_empty() {
+            item.subnet = reference(
+                &names,
+                &["projects/{project}/zones/{zone}/subnets/{subnet}"],
+                &["network"],
+                "--zonal-part subnet",
+                item.subnet.as_str(),
+            )?;
+        }
+        if !item.floating_ip.is_empty() {
+            item.floating_ip = reference(
+                &names,
+                &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
+                &["network"],
+                "--zonal-part floating_ip",
+                item.floating_ip.as_str(),
+            )?;
+        }
+    }
+    let network_load_balancer = ::origincloud_network::v1beta1::NetworkLoadBalancer {
+        scheme: ::origincloud_network::v1beta1::network_load_balancer::Scheme::from_str_name(
+                &args.scheme,
+            )
+            .map_or(0, |v| v as i32),
+        zonal_parts,
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateNetworkLoadBalancerRequest {
+        parent,
+        network_load_balancer: Some(network_load_balancer),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_network_load_balancer(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.NetworkLoadBalancer")
+}
+async fn call_create_network_load_balancer(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateNetworkLoadBalancerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::NetworkLoadBalancer>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerClient::new(client.sdk())
+        .create_network_load_balancer(request)
+        .await
+}
+/// The flags of `update-network-load-balancer`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["tag", "no_tags"])
+    )
+)]
+pub struct UpdateNetworkLoadBalancerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer to change.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the network load balancer again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_network_load_balancer(
+    ctx: &Context<'_>,
+    args: UpdateNetworkLoadBalancerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            Some(args.network_load_balancer.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            args.network_load_balancer.as_str(),
+        )?;
+    let mut network_load_balancer = ::origincloud_network::v1beta1::NetworkLoadBalancer {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if args.no_tags || !args.tag.is_empty() {
+        network_load_balancer.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateNetworkLoadBalancerRequest {
+        network_load_balancer: Some(network_load_balancer),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_network_load_balancer(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.NetworkLoadBalancer")
+}
+async fn call_update_network_load_balancer(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateNetworkLoadBalancerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::NetworkLoadBalancer>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerClient::new(client.sdk())
+        .update_network_load_balancer(request)
+        .await
+}
+/// The flags of `delete-network-load-balancer`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteNetworkLoadBalancerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer to delete.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_network_load_balancer(
+    ctx: &Context<'_>,
+    args: DeleteNetworkLoadBalancerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            Some(args.network_load_balancer.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            ],
+            &["network"],
+            "network-load-balancer",
+            args.network_load_balancer.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteNetworkLoadBalancerRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "network load balancer",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_network_load_balancer(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("network load balancer", &deleted_name))
+}
+async fn call_delete_network_load_balancer(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteNetworkLoadBalancerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerClient::new(client.sdk())
+        .delete_network_load_balancer(request)
+        .await
+}
+/// The flags of `get-listener`.
+#[derive(clap::Args, Debug)]
+pub struct GetListenerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: Option<String>,
+    /// The listener to return.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--network-load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`.
+    #[arg(long = "listener", value_name = "LISTENER")]
+    pub listener: String,
+}
+async fn get_listener(
+    ctx: &Context<'_>,
+    args: GetListenerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            Some(args.listener.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            args.listener.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetListenerRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_listener(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.Listener")
+}
+async fn call_get_listener(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetListenerRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::Listener,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
+        .get_listener(request)
+        .await
+}
+/// The flags of `list-listeners`.
+#[derive(clap::Args, Debug)]
+pub struct ListListenersArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(
+        long = "network-load-balancer",
+        value_name = "NETWORK_LOAD_BALANCER",
+        required = true
+    )]
+    pub network_load_balancer: Option<String>,
+    /// The most listeners to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_listeners(
+    ctx: &Context<'_>,
+    args: ListListenersArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    let parent = names
+        .name(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+        )?;
+    let request = ::origincloud_network::v1beta1::ListListenersRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_listeners(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "listeners",
+                item: Some("origincloud.network.v1beta1.Listener"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-listener"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_listeners(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.listeners);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListListenersResponse {
+            listeners: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "listeners",
+            item: Some("origincloud.network.v1beta1.Listener"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-listener"),
+        },
+    )
+}
+async fn call_list_listeners(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListListenersRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListListenersResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
+        .list_listeners(request)
+        .await
+}
+/// The flags of `create-listener`.
+#[derive(clap::Args, Debug)]
+pub struct CreateListenerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(
+        long = "network-load-balancer",
+        value_name = "NETWORK_LOAD_BALANCER",
+        required = true
+    )]
+    pub network_load_balancer: Option<String>,
+    /// The traffic the listener accepts.
+    #[arg(long = "protocol", value_parser = ["TCP", "UDP"])]
+    pub protocol: String,
+    /// The port the listener accepts connections on, 1 to 65535.
+    #[arg(long = "port")]
+    pub port: i32,
+    /// The target group the connections are forwarded to, by its full name:
+    /// one in the network load balancer's VPC, of the listener's protocol.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`. A resource of another scope takes its full name.
+    #[arg(long = "target-group", value_name = "NAME")]
+    pub target_group: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second listener. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_listener(
+    ctx: &Context<'_>,
+    args: CreateListenerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    let parent = names
+        .name(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+        )?;
+    let target_group = reference(
+        &names,
+        &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+        &["network"],
+        "--target-group",
+        args.target_group.as_str(),
+    )?;
+    let listener = ::origincloud_network::v1beta1::Listener {
+        protocol: ::origincloud_network::v1beta1::listener::Protocol::from_str_name(
+                &args.protocol,
+            )
+            .map_or(0, |v| v as i32),
+        port: args.port,
+        target_group,
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateListenerRequest {
+        parent,
+        listener: Some(listener),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_listener(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.Listener")
+}
+async fn call_create_listener(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateListenerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::Listener>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
+        .create_listener(request)
+        .await
+}
+/// The flags of `update-listener`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["target_group", "tag", "no_tags"])
+    )
+)]
+pub struct UpdateListenerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: Option<String>,
+    /// The listener to change.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--network-load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`.
+    #[arg(long = "listener", value_name = "LISTENER")]
+    pub listener: String,
+    /// The target group the connections are forwarded to, by its full name:
+    /// one in the network load balancer's VPC, of the listener's protocol.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`. A resource of another scope takes its full name.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "target-group", value_name = "NAME")]
+    pub target_group: Option<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the listener again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_listener(
+    ctx: &Context<'_>,
+    args: UpdateListenerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            Some(args.listener.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            args.listener.as_str(),
+        )?;
+    let mut listener = ::origincloud_network::v1beta1::Listener {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.target_group.as_deref() {
+        listener.target_group = reference(
+            &names,
+            &["projects/{project}/regions/{region}/targetGroups/{target_group}"],
+            &["network"],
+            "--target-group",
+            value,
+        )?;
+        paths.push("target_group".to_owned());
+    }
+    if args.no_tags || !args.tag.is_empty() {
+        listener.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateListenerRequest {
+        listener: Some(listener),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_listener(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.Listener")
+}
+async fn call_update_listener(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateListenerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::Listener>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
+        .update_listener(request)
+        .await
+}
+/// The flags of `delete-listener`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteListenerArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`. Needed unless `--listener` is given a whole name, which has it.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: Option<String>,
+    /// The listener to delete.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--network-load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`.
+    #[arg(long = "listener", value_name = "LISTENER")]
+    pub listener: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_listener(
+    ctx: &Context<'_>,
+    args: DeleteListenerArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            Some(args.listener.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}",
+            ],
+            &["network"],
+            "listener",
+            args.listener.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteListenerRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "listener",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_listener(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("listener", &deleted_name))
+}
+async fn call_delete_listener(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteListenerRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
+        .delete_listener(request)
         .await
 }
 /// The flags of `get-resolver-policy`.
