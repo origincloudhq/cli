@@ -73,16 +73,40 @@ pub enum Commands {
     TestIamPermissions(TestIamPermissionsArgs),
     #[command(
         name = "get-role",
-        about = "Returns a role",
-        long_about = "Returns a role."
+        about = "Returns a role: a predefined one, or a custom one, deleted or not, until its `purgeTime`",
+        long_about = "Returns a role: a predefined one, or a custom one, deleted or not, until its `purgeTime`. A custom role needs `iam.role.get` on its organization or project; a predefined role needs no permission."
     )]
     GetRole(GetRoleArgs),
     #[command(
         name = "list-roles",
-        about = "Lists every predefined role, in catalog order",
-        long_about = "Lists every predefined role, in catalog order. Each is named `roles/{role}`: Origin Cloud manages it, and no one can edit it."
+        about = "Lists roles",
+        long_about = "Lists roles. Without a `parent`, every predefined role in catalog order, in one page, needing no permission. With an organization or a project as `parent`, that parent's custom roles, oldest first, a page at a time; a deleted one only when `--show-deleted` is set. Needs `iam.role.list` on the parent."
     )]
     ListRoles(ListRolesArgs),
+    #[command(
+        name = "create-role",
+        about = "Creates a custom role in an organization or a project, under the id `--role-id`",
+        long_about = "Creates a custom role in an organization or a project, under the id `--role-id`. Refused with `CONFLICT` when the parent has a role of that id, a deleted one within its 7 days included, and with `BAD_REQUEST` (field `quota`) when the parent already has 300 custom roles, deleted ones within their 7 days included. Needs `iam.role.create` on the parent."
+    )]
+    CreateRole(CreateRoleArgs),
+    #[command(
+        name = "update-role",
+        about = "Changes a custom role's `--display-name`, `--description` or `--included-permission`, as `updateMask` names them",
+        long_about = "Changes a custom role's `--display-name`, `--description` or `--included-permission`, as `updateMask` names them. With an `--etag`, refused with `CONFLICT` unless it is the role's current one. A deleted role is refused with `CONFLICT`: undelete it first. A predefined role is refused with `CONFLICT`. Needs `iam.role.update` on the role's parent, and every permission it adds held there by the caller (org-wide for an organization's role, in the project or org-wide for a project's); otherwise refused with `FORBIDDEN` naming the ones missing. Removing permissions, or changing only the display name or the description, needs nothing more."
+    )]
+    UpdateRole(UpdateRoleArgs),
+    #[command(
+        name = "delete-role",
+        about = "Deletes a custom role: it becomes `DELETED` at once, with a `purgeTime` 7 days later",
+        long_about = "Deletes a custom role: it becomes `DELETED` at once, with a `purgeTime` 7 days later. Until then UndeleteRole restores it, its id can't be used again, and it still counts against its parent's 300. After it, the role is gone. Deleting a deleted role succeeds and changes nothing. A predefined role is refused with `CONFLICT`. Needs `iam.role.delete` on the role's parent."
+    )]
+    DeleteRole(DeleteRoleArgs),
+    #[command(
+        name = "undelete-role",
+        about = "Restores a deleted custom role before its `purgeTime`: it becomes `ACTIVE` again, as it was",
+        long_about = "Restores a deleted custom role before its `purgeTime`: it becomes `ACTIVE` again, as it was. Refused with `CONFLICT` for a role that isn't deleted and for a predefined role. Needs `iam.role.undelete` on the role's parent, which `iam.role.delete` doesn't include, and every permission the role carries held there by the caller, as UpdateRole needs of the ones it adds; otherwise refused with `FORBIDDEN`."
+    )]
+    UndeleteRole(UndeleteRoleArgs),
     #[command(
         name = "get-role-binding",
         about = "Returns a role binding",
@@ -205,6 +229,10 @@ pub async fn run(
         Commands::TestIamPermissions(args) => test_iam_permissions(ctx, args).await,
         Commands::GetRole(args) => get_role(ctx, args).await,
         Commands::ListRoles(args) => list_roles(ctx, args).await,
+        Commands::CreateRole(args) => create_role(ctx, args).await,
+        Commands::UpdateRole(args) => update_role(ctx, args).await,
+        Commands::DeleteRole(args) => delete_role(ctx, args).await,
+        Commands::UndeleteRole(args) => undelete_role(ctx, args).await,
         Commands::GetRoleBinding(args) => get_role_binding(ctx, args).await,
         Commands::ListRoleBindings(args) => list_role_bindings(ctx, args).await,
         Commands::CreateRoleBinding(args) => create_role_binding(ctx, args).await,
@@ -929,9 +957,11 @@ async fn call_test_iam_permissions(
 /// The flags of `get-role`.
 #[derive(clap::Args, Debug)]
 pub struct GetRoleArgs {
-    /// The role to return, `roles/{role}`.
+    /// The role to return: `roles/{role}`,
+    /// `organizations/{organization}/roles/{role}` or
+    /// `projects/{project}/roles/{role}`.
     ///
-    /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, or its relative name, `roles/{role}`.
+    /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`, or its relative name, `roles/{role}`, `organizations/{organization}/roles/{role}` or `projects/{project}/roles/{role}`.
     #[arg(long = "role", value_name = "ROLE")]
     pub role: String,
 }
@@ -940,8 +970,28 @@ async fn get_role(
     args: GetRoleArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let mut names = ctx.names(&[]);
-    names.learn(&["roles/{role}"], &["iam"], "role", Some(args.role.as_str()))?;
-    let name = names.target(&["roles/{role}"], &["iam"], "role", args.role.as_str())?;
+    names
+        .learn(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            Some(args.role.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            args.role.as_str(),
+        )?;
     let request = ::origincloud_iam::v1beta1::GetRoleRequest {
         name,
     };
@@ -960,24 +1010,72 @@ async fn call_get_role(
 }
 /// The flags of `list-roles`.
 #[derive(clap::Args, Debug)]
-pub struct ListRolesArgs {}
+pub struct ListRolesArgs {
+    /// The most custom roles to return: at most 100, and 0 means 50. The
+    /// predefined roles come in one page.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+    /// Whether deleted custom roles are listed too, until their `purgeTime`.
+    #[arg(
+        long = "show-deleted",
+        value_name = "true|false",
+        action = clap::ArgAction::Set
+    )]
+    pub show_deleted: Option<bool>,
+}
 async fn list_roles(
     ctx: &Context<'_>,
-    _args: ListRolesArgs,
+    args: ListRolesArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let request = ::origincloud_iam::v1beta1::ListRolesRequest {
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+        show_deleted: args.show_deleted.unwrap_or_default(),
+        ..::core::default::Default::default()
     };
-    let listed: Vec<String> = Vec::new();
     let client = ctx.client()?;
-    let response = call_list_roles(&client, request).await.map_err(api_error)?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_roles(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "roles",
+                item: Some("origincloud.iam.v1beta1.Role"),
+                columns: &["name", "displayName", "description"],
+                parents: listed,
+                create: Some("origin iam create-role"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_roles(&client, request.clone()).await.map_err(api_error)?;
+        items.extend(page.roles);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
     list_json(
-        &response,
+        &::origincloud_iam::v1beta1::ListRolesResponse {
+            roles: items,
+            ..::core::default::Default::default()
+        },
         Listing {
             field: "roles",
             item: Some("origincloud.iam.v1beta1.Role"),
             columns: &["name", "displayName", "description"],
             parents: listed,
-            create: None,
+            create: Some("origin iam create-role"),
         },
     )
 }
@@ -989,6 +1087,350 @@ async fn call_list_roles(
     ::origincloud_core::Error,
 > {
     ::origincloud_iam::v1beta1::RoleClient::new(client.sdk()).list_roles(request).await
+}
+/// The flags of `create-role`.
+#[derive(clap::Args, Debug)]
+pub struct CreateRoleArgs {
+    /// The role's id, the last segment of its name: a lowercase letter, then
+    /// 2 to 63 lowercase letters, digits, `_`, `.` or `-`, such as `deployer`
+    /// or `ci.read-only`.
+    #[arg(long = "role-id")]
+    pub role_id: String,
+    /// The name the console shows, such as `Owner`: at most 100 characters.
+    /// Required when a custom role is created.
+    #[arg(long = "display-name")]
+    pub display_name: Option<String>,
+    /// What holding the role allows, what it notably doesn't, and, for a role
+    /// meant for one kind of program or service agent, who it is for: at most
+    /// 1000 characters.
+    #[arg(long = "description")]
+    pub description: Option<String>,
+    /// The full names of the permissions the role grants,
+    /// `//iam.origincloudapis.eu/permissions/{permission}`: a predefined role's
+    /// in catalog order, a custom role's in the order they were set. A custom
+    /// role needs at least one, each a permission ListPermissions lists, and
+    /// none twice.
+    ///
+    /// Its id or its relative name, `permissions/{permission}`, or its full name, `//iam.origincloudapis.eu/permissions/{permission}`.
+    ///
+    /// Repeat for more.
+    #[arg(long = "included-permission", value_name = "NAME")]
+    pub included_permission: Vec<String>,
+    /// A custom role's version, which changes with every change to it. Given
+    /// to UpdateRole, the update is refused with `CONFLICT` unless the role is
+    /// still this version. Empty for a predefined role.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
+    /// A UUID; a repeat with the same id within a day returns the role the
+    /// first request created, as it is now, instead of answering `CONFLICT`. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn create_role(
+    ctx: &Context<'_>,
+    args: CreateRoleArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
+    let included_permissions = args
+        .included_permission
+        .iter()
+        .map(|v| reference(
+            &names,
+            &["permissions/{permission}"],
+            &["iam"],
+            "--included-permission",
+            v.as_str(),
+        ))
+        .collect::<anyhow::Result<Vec<String>>>()?;
+    let role = ::origincloud_iam::v1beta1::Role {
+        display_name: args.display_name.clone().unwrap_or_default(),
+        description: args.description.clone().unwrap_or_default(),
+        included_permissions,
+        etag: args.etag.clone().unwrap_or_default(),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_iam::v1beta1::CreateRoleRequest {
+        role_id: args.role_id.clone(),
+        role: Some(role),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        ..::core::default::Default::default()
+    };
+    let client = ctx.client()?;
+    let response = call_create_role(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.Role")
+}
+async fn call_create_role(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::CreateRoleRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::Role,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::RoleClient::new(client.sdk()).create_role(request).await
+}
+/// The flags of `update-role`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(
+            true
+        ).multiple(
+            true
+        ).args(
+            ["display_name",
+            "description",
+            "included_permission",
+            "no_included_permissions",
+            "etag"]
+        )
+    )
+)]
+pub struct UpdateRoleArgs {
+    /// The role to change.
+    ///
+    /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`, or its relative name, `roles/{role}`, `organizations/{organization}/roles/{role}` or `projects/{project}/roles/{role}`.
+    #[arg(long = "role", value_name = "ROLE")]
+    pub role: String,
+    /// The name the console shows, such as `Owner`: at most 100 characters.
+    /// Required when a custom role is created.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "display-name")]
+    pub display_name: Option<String>,
+    /// What holding the role allows, what it notably doesn't, and, for a role
+    /// meant for one kind of program or service agent, who it is for: at most
+    /// 1000 characters.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "description")]
+    pub description: Option<String>,
+    /// The full names of the permissions the role grants,
+    /// `//iam.origincloudapis.eu/permissions/{permission}`: a predefined role's
+    /// in catalog order, a custom role's in the order they were set. A custom
+    /// role needs at least one, each a permission ListPermissions lists, and
+    /// none twice.
+    ///
+    /// Its id or its relative name, `permissions/{permission}`, or its full name, `//iam.origincloudapis.eu/permissions/{permission}`.
+    ///
+    /// Repeat for more. Replaces all of them, so give every one to keep; `--no-included-permissions` removes them all. Left as they are when neither is given.
+    #[arg(long = "included-permission", value_name = "NAME")]
+    pub included_permission: Vec<String>,
+    /// Remove all of its included permissions.
+    #[arg(long = "no-included-permissions", conflicts_with = "included_permission")]
+    pub no_included_permissions: bool,
+    /// A custom role's version, which changes with every change to it. Given
+    /// to UpdateRole, the update is refused with `CONFLICT` unless the role is
+    /// still this version. Empty for a predefined role.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
+    /// A UUID; a repeat with the same id within a day returns the role as it
+    /// is now, instead of changing it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn update_role(
+    ctx: &Context<'_>,
+    args: UpdateRoleArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx.names(&[]);
+    names
+        .learn(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            Some(args.role.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            args.role.as_str(),
+        )?;
+    let mut role = ::origincloud_iam::v1beta1::Role {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.display_name.clone() {
+        role.display_name = value;
+        paths.push("display_name".to_owned());
+    }
+    if let Some(value) = args.description.clone() {
+        role.description = value;
+        paths.push("description".to_owned());
+    }
+    if args.no_included_permissions || !args.included_permission.is_empty() {
+        role.included_permissions = args
+            .included_permission
+            .iter()
+            .map(|v| reference(
+                &names,
+                &["permissions/{permission}"],
+                &["iam"],
+                "--included-permission",
+                v.as_str(),
+            ))
+            .collect::<anyhow::Result<Vec<String>>>()?;
+        paths.push("included_permissions".to_owned());
+    }
+    if let Some(value) = args.etag.clone() {
+        role.etag = value;
+        paths.push("etag".to_owned());
+    }
+    let request = ::origincloud_iam::v1beta1::UpdateRoleRequest {
+        role: Some(role),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_role(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.Role")
+}
+async fn call_update_role(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::UpdateRoleRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::Role,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::RoleClient::new(client.sdk()).update_role(request).await
+}
+/// The flags of `delete-role`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteRoleArgs {
+    /// The custom role to delete.
+    ///
+    /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`, or its relative name, `roles/{role}`, `organizations/{organization}/roles/{role}` or `projects/{project}/roles/{role}`.
+    #[arg(long = "role", value_name = "ROLE")]
+    pub role: String,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_role(
+    ctx: &Context<'_>,
+    args: DeleteRoleArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx.names(&[]);
+    names
+        .learn(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            Some(args.role.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            args.role.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::DeleteRoleRequest {
+        name,
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "role",
+            target: &request.name,
+            consequence: "`undelete-role` restores it until it is purged.",
+        },
+    )?;
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_role(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.Role")
+}
+async fn call_delete_role(
+    client: &ConfirmedClient,
+    request: ::origincloud_iam::v1beta1::DeleteRoleRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::Role,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::RoleClient::new(client.sdk()).delete_role(request).await
+}
+/// The flags of `undelete-role`.
+#[derive(clap::Args, Debug)]
+pub struct UndeleteRoleArgs {
+    /// The deleted custom role to restore.
+    ///
+    /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`, or its relative name, `roles/{role}`, `organizations/{organization}/roles/{role}` or `projects/{project}/roles/{role}`.
+    #[arg(long = "role", value_name = "ROLE")]
+    pub role: String,
+    /// A UUID; a repeat with the same id within a day returns the role as it
+    /// is now, instead of answering `CONFLICT`. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn undelete_role(
+    ctx: &Context<'_>,
+    args: UndeleteRoleArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx.names(&[]);
+    names
+        .learn(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            Some(args.role.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "roles/{role}",
+                "organizations/{organization}/roles/{role}",
+                "projects/{project}/roles/{role}",
+            ],
+            &["iam"],
+            "role",
+            args.role.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::UndeleteRoleRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_undelete_role(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.Role")
+}
+async fn call_undelete_role(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::UndeleteRoleRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::Role,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::RoleClient::new(client.sdk())
+        .undelete_role(request)
+        .await
 }
 /// The flags of `get-role-binding`.
 #[derive(clap::Args, Debug)]
@@ -1249,10 +1691,14 @@ pub struct CreateRoleBindingArgs {
     /// user by email address: see CreateRoleBinding.
     #[arg(long = "member")]
     pub member: String,
-    /// The full name of the role granted,
-    /// `//iam.origincloudapis.eu/roles/{role}`.
+    /// The full name of the role granted: a built-in role,
+    /// `//iam.origincloudapis.eu/roles/{role}`, or a custom role of the
+    /// organization, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}`,
+    /// or of one of its projects, `//iam.origincloudapis.eu/projects/{project}/roles/{role}`.
+    /// An organization's role binds anywhere in it, a project's only in that
+    /// project.
     ///
-    /// Its id or its relative name, `roles/{role}`, or its full name, `//iam.origincloudapis.eu/roles/{role}`.
+    /// Its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`; not a relative name or an id.
     #[arg(long = "role", value_name = "NAME")]
     pub role: String,
     /// The full name of the project the binding is limited to, one of the
@@ -1315,7 +1761,11 @@ async fn create_role_binding(
     let parent = names.name("organizations/{organization}")?;
     let role = reference(
         &names,
-        &["roles/{role}"],
+        &[
+            "roles/{role}",
+            "organizations/{organization}/roles/{role}",
+            "projects/{project}/roles/{role}",
+        ],
         &["iam"],
         "--role",
         args.role.as_str(),
