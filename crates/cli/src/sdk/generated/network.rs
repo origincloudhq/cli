@@ -3951,7 +3951,7 @@ pub struct CreateLoadBalancerArgs {
     pub scheme: String,
     #[arg(
         long = "zonal-part",
-        long_help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC.\n\nOne element as comma-separated KEY=VALUE pairs; repeat the flag for more. A key is a field's name, with `_` or `-`. The keys:\n\n`subnet`, required: The subnet the part is in, by its full name: a subnet of the same project, in a zone of the load balancer's region. The part's zone is the subnet's. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.\n\n`floating_ip`: The Floating IP an internet-facing part is reached on, by its full name: one of the same project, in the subnet's zone, not associated with a network interface and held by nothing else. Required for an internet-facing load balancer, refused for an internal one. Deleting the load balancer keeps the Floating IP. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--zonal-parts-json` too.",
+        long_help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC. Fixed at creation: no part is added, removed or changed later.\n\nOne element as comma-separated KEY=VALUE pairs; repeat the flag for more. A key is a field's name, with `_` or `-`. The keys:\n\n`subnet`, required: The subnet the part is in, by its full name: a subnet of the same project, in a zone of the load balancer's region. The part's zone is the subnet's. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.\n\n`floating_ip`: The Floating IP an internet-facing part is reached on, by its full name: one of the same project, in the subnet's zone, not associated with a network interface and held by nothing else. Required for an internet-facing load balancer, refused for an internal one. Deleting the load balancer keeps the Floating IP. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--zonal-parts-json` too.",
         help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC: one element per flag, as KEY=VALUE pairs; the list is sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_zonal_part(text, "--zonal-parts-json"),
@@ -4067,9 +4067,7 @@ async fn call_create_load_balancer(
     group(
         clap::ArgGroup::new(
             "changes"
-        ).required(
-            true
-        ).multiple(true).args(["zonal_part", "zonal_parts_json", "tag", "no_tags"])
+        ).required(true).multiple(true).args(["tag", "no_tags"])
     )
 )]
 pub struct UpdateLoadBalancerArgs {
@@ -4084,28 +4082,6 @@ pub struct UpdateLoadBalancerArgs {
     /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/loadBalancers/{load_balancer}`, or its relative name, `projects/{project}/regions/{region}/loadBalancers/{load_balancer}`.
     #[arg(long = "load-balancer", value_name = "LOAD_BALANCER")]
     pub load_balancer: String,
-    #[arg(
-        long = "zonal-part",
-        long_help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC.\n\nOne element as comma-separated KEY=VALUE pairs; repeat the flag for more. A key is a field's name, with `_` or `-`. The keys:\n\n`subnet`, required: The subnet the part is in, by its full name: a subnet of the same project, in a zone of the load balancer's region. The part's zone is the subnet's. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.\n\n`floating_ip`: The Floating IP an internet-facing part is reached on, by its full name: one of the same project, in the subnet's zone, not associated with a network interface and held by nothing else. Required for an internet-facing load balancer, refused for an internal one. Deleting the load balancer keeps the Floating IP. Its id, completed with `--project`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/floatingIps/{floating_ip}`. A resource of another scope takes its full name.\n\nA value with a comma in it goes through `--zonal-parts-json` too.\n\nThe list is replaced whole: give every element to keep. Left as it is when none of these is given.",
-        help = "The load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC: one element per flag, as KEY=VALUE pairs; the list is replaced whole",
-        value_name = "KEY=VALUE,...",
-        value_parser = |text:&str|parse_zonal_part(text, "--zonal-parts-json"),
-        conflicts_with = "zonal_parts_json"
-    )]
-    pub zonal_part: Vec<Keyed<::origincloud_network::v1beta1::ZonalPart>>,
-    #[arg(
-        long = "zonal-parts-json",
-        long_help = "The whole list as the API's JSON, an array of objects whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. A resource name in it is a full name, `//{service}.origincloudapis.eu/{name}`, never a relative name or an id, as in its KEY=VALUE form. Instead of `--zonal-part`.\n\nThe list is replaced whole: give every element to keep. Left as it is when none of these is given.",
-        help = "Zonal parts as JSON; replaced whole",
-        value_name = "JSON",
-        value_parser = |text:&str|json_arg::<Vec<::origincloud_network::v1beta1::ZonalPart>>(
-            text,
-            "origincloud.network.v1beta1.ZonalPart"
-        )
-    )]
-    pub zonal_parts_json: Option<
-        JsonArg<Vec<::origincloud_network::v1beta1::ZonalPart>>,
-    >,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
     /// console shows.
     ///
@@ -4151,45 +4127,6 @@ async fn update_load_balancer(
         ..::core::default::Default::default()
     };
     let mut paths: Vec<String> = Vec::new();
-    if !args.zonal_part.is_empty() || args.zonal_parts_json.is_some() {
-        let mut value = match args.zonal_parts_json {
-            Some(json) => {
-                notice_replaced("--zonal-parts-json", "zonal_parts", json.0.len());
-                json.0
-            }
-            None => {
-                let items: Vec<_> = args
-                    .zonal_part
-                    .into_iter()
-                    .map(|keyed| keyed.value)
-                    .collect();
-                notice_replaced("--zonal-part", "zonal_parts", items.len());
-                items
-            }
-        };
-        for item in &mut value {
-            if !item.subnet.is_empty() {
-                item.subnet = reference(
-                    &names,
-                    &["projects/{project}/zones/{zone}/subnets/{subnet}"],
-                    &["network"],
-                    "--zonal-part subnet",
-                    item.subnet.as_str(),
-                )?;
-            }
-            if !item.floating_ip.is_empty() {
-                item.floating_ip = reference(
-                    &names,
-                    &["projects/{project}/zones/{zone}/floatingIps/{floating_ip}"],
-                    &["network"],
-                    "--zonal-part floating_ip",
-                    item.floating_ip.as_str(),
-                )?;
-            }
-        }
-        load_balancer.zonal_parts = value;
-        paths.push("zonal_parts".to_owned());
-    }
     if args.no_tags || !args.tag.is_empty() {
         load_balancer.tags = tags(&args.tag);
         paths.push("tags".to_owned());
@@ -12313,6 +12250,6 @@ fn parse_zonal_part(
 }
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    json_arg, key_duration, key_enum, key_scalar, key_values, notice_replaced,
-    notice_reset, required_keys, unknown_key, JsonArg, Keyed,
+    json_arg, key_duration, key_enum, key_scalar, key_values, notice_reset,
+    required_keys, unknown_key, JsonArg, Keyed,
 };
