@@ -42,6 +42,36 @@ pub enum Commands {
     )]
     ListImageFamilies(ListImageFamiliesArgs),
     #[command(
+        name = "get-health-check",
+        about = "Returns a health check",
+        long_about = "Returns a health check."
+    )]
+    GetHealthCheck(GetHealthCheckArgs),
+    #[command(
+        name = "list-health-checks",
+        about = "Lists an instance's health checks, oldest first",
+        long_about = "Lists an instance's health checks, oldest first."
+    )]
+    ListHealthChecks(ListHealthChecksArgs),
+    #[command(
+        name = "create-health-check",
+        about = "Creates a health check on an instance",
+        long_about = "Creates a health check on an instance. Refused with `BAD_REQUEST` naming `--ipv4-address` when it isn't an address of the instance, and naming `quota` when the instance holds its quota of health checks already."
+    )]
+    CreateHealthCheck(CreateHealthCheckArgs),
+    #[command(
+        name = "update-health-check",
+        about = "Changes a health check's fields that `updateMask` names; a field it names and the request leaves unset goes back to its default",
+        long_about = "Changes a health check's fields that `updateMask` names; a field it names and the request leaves unset goes back to its default."
+    )]
+    UpdateHealthCheck(UpdateHealthCheckArgs),
+    #[command(
+        name = "delete-health-check",
+        about = "Deletes a health check",
+        long_about = "Deletes a health check."
+    )]
+    DeleteHealthCheck(DeleteHealthCheckArgs),
+    #[command(
         name = "get-image",
         about = "Returns one of the project's own images",
         long_about = "Returns one of the project's own images."
@@ -268,6 +298,11 @@ pub async fn run(
         Commands::ListInstanceTypes(args) => list_instance_types(ctx, args).await,
         Commands::GetImageFamily(args) => get_image_family(ctx, args).await,
         Commands::ListImageFamilies(args) => list_image_families(ctx, args).await,
+        Commands::GetHealthCheck(args) => get_health_check(ctx, args).await,
+        Commands::ListHealthChecks(args) => list_health_checks(ctx, args).await,
+        Commands::CreateHealthCheck(args) => create_health_check(ctx, args).await,
+        Commands::UpdateHealthCheck(args) => update_health_check(ctx, args).await,
+        Commands::DeleteHealthCheck(args) => delete_health_check(ctx, args).await,
         Commands::GetImage(args) => get_image(ctx, args).await,
         Commands::ListImages(args) => list_images(ctx, args).await,
         Commands::CreateImage(args) => create_image(ctx, args).await,
@@ -487,6 +522,623 @@ async fn call_list_image_families(
 > {
     ::origincloud_compute::v1beta1::ImageFamilyClient::new(client.sdk())
         .list_image_families(request)
+        .await
+}
+/// The flags of `get-health-check`.
+#[derive(clap::Args, Debug)]
+pub struct GetHealthCheckArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`. Needed unless `--health-check` is given a whole name, which has it.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: Option<String>,
+    /// The health check to return.
+    ///
+    /// Its id, completed with `--project` and `--zone` and `--instance`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`.
+    #[arg(long = "health-check", value_name = "HEALTH_CHECK")]
+    pub health_check: String,
+}
+async fn get_health_check(
+    ctx: &Context<'_>,
+    args: GetHealthCheckArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            Some(args.health_check.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            args.health_check.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::GetHealthCheckRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_health_check(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.HealthCheck")
+}
+async fn call_get_health_check(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::GetHealthCheckRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::HealthCheck,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::HealthCheckClient::new(client.sdk())
+        .get_health_check(request)
+        .await
+}
+/// The flags of `list-health-checks`.
+#[derive(clap::Args, Debug)]
+pub struct ListHealthChecksArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone to list, such as `eu-central1-az1`. Without it, every zone that offers the service is listed, in catalog order; the profile's `default-zone` isn't used for lists.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`.
+    #[arg(long = "instance", value_name = "INSTANCE", required = true)]
+    pub instance: Option<String>,
+    /// The most health checks to return; the server clamps it, and 0 means
+    /// its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_health_checks(
+    ctx: &Context<'_>,
+    args: ListHealthChecksArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    let request = ::origincloud_compute::v1beta1::ListHealthChecksRequest {
+        parent: String::new(),
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let paging = args.page_size.is_some() || args.page_token.is_some();
+    let parents: Vec<String> = match args.zone.as_deref() {
+        Some(_) => {
+            vec![names.name("projects/{project}/zones/{zone}/instances/{instance}") ?]
+        }
+        None => {
+            if paging {
+                anyhow::bail!(
+                    "--page-size and --page-token list one page of one zone: they need --zone"
+                );
+            }
+            names
+                .check_without(
+                    "projects/{project}/zones/{zone}/instances/{instance}",
+                    "zone",
+                )?;
+            let mut parents = Vec::new();
+            for zone in zones(ctx, "compute").await? {
+                parents
+                    .push(
+                        names
+                            .with_part("zone", &zone)
+                            .name(
+                                "projects/{project}/zones/{zone}/instances/{instance}",
+                            )?,
+                    );
+            }
+            parents
+        }
+    };
+    if paging {
+        let mut request = request;
+        request.parent = parents.into_iter().next().unwrap_or_default();
+        let listed = vec![request.parent.clone()];
+        let page = call_list_health_checks(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "healthChecks",
+                item: Some("origincloud.compute.v1beta1.HealthCheck"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin compute create-health-check"),
+            },
+        );
+    }
+    let mut items = Vec::new();
+    for parent in &parents {
+        let mut request = request.clone();
+        request.parent = parent.clone();
+        loop {
+            let page = call_list_health_checks(&client, request.clone())
+                .await
+                .map_err(api_error)?;
+            items.extend(page.health_checks);
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            request.page_token = page.next_page_token;
+        }
+    }
+    list_json(
+        &::origincloud_compute::v1beta1::ListHealthChecksResponse {
+            health_checks: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "healthChecks",
+            item: Some("origincloud.compute.v1beta1.HealthCheck"),
+            columns: &[],
+            parents,
+            create: Some("origin compute create-health-check"),
+        },
+    )
+}
+async fn call_list_health_checks(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::ListHealthChecksRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::ListHealthChecksResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::HealthCheckClient::new(client.sdk())
+        .list_health_checks(request)
+        .await
+}
+/// The flags of `create-health-check`.
+#[derive(clap::Args, Debug)]
+pub struct CreateHealthCheckArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`.
+    #[arg(long = "instance", value_name = "INSTANCE", required = true)]
+    pub instance: Option<String>,
+    /// How the service is probed. `TCP` when not set.
+    #[arg(long = "protocol", value_parser = ["TCP", "HTTP"])]
+    pub protocol: Option<String>,
+    /// The address probed: an IPv4 address of one of the instance's network
+    /// interfaces, in dotted-quad form.
+    #[arg(long = "ipv4-address")]
+    pub ipv4_address: String,
+    /// The port probed, 1 to 65535.
+    #[arg(long = "port")]
+    pub port: i32,
+    /// The path an HTTP probe requests, starting with `/`, at most 1024
+    /// characters of printable ASCII without spaces. `/` when not set; refused
+    /// on a TCP check.
+    #[arg(long = "path")]
+    pub path: Option<String>,
+    /// The HTTP statuses that count as healthy: one status (`200`) or a range
+    /// (`200-299`), each from 200 to 599. `200-399` when not set; refused on a
+    /// TCP check.
+    #[arg(long = "expected-status")]
+    pub expected_status: Option<String>,
+    /// How often the service is probed: 10 or 30 seconds, each priced as its
+    /// own product. 30 seconds when not set.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    #[arg(long = "interval", value_name = "DURATION", value_parser = duration)]
+    pub interval: Option<::origincloud_core::protobuf::Duration>,
+    /// How long a probe waits for its answer, in whole seconds from 2 seconds
+    /// to below `--interval`. 5 seconds when not set.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    #[arg(long = "timeout", value_name = "DURATION", value_parser = duration)]
+    pub timeout: Option<::origincloud_core::protobuf::Duration>,
+    /// Probes in a row that have to succeed before the check is healthy, 2 to
+    /// 10. 3 when 0 or not set.
+    #[arg(long = "healthy-threshold")]
+    pub healthy_threshold: Option<i32>,
+    /// Probes in a row that have to fail before the check is unhealthy, 2 to
+    /// 10. 3 when 0 or not set.
+    #[arg(long = "unhealthy-threshold")]
+    pub unhealthy_threshold: Option<i32>,
+    /// A UUID; a repeat with the same id creates no second health check and
+    /// returns the first request's. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn create_health_check(
+    ctx: &Context<'_>,
+    args: CreateHealthCheckArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    let parent = names.name("projects/{project}/zones/{zone}/instances/{instance}")?;
+    let health_check = ::origincloud_compute::v1beta1::HealthCheck {
+        protocol: args
+            .protocol
+            .as_deref()
+            .and_then(
+                ::origincloud_compute::v1beta1::health_check::Protocol::from_str_name,
+            )
+            .map_or(0, |v| v as i32),
+        ipv4_address: args.ipv4_address.clone(),
+        port: args.port,
+        path: args.path.clone().unwrap_or_default(),
+        expected_status: args.expected_status.clone().unwrap_or_default(),
+        interval: args.interval,
+        timeout: args.timeout,
+        healthy_threshold: args.healthy_threshold.unwrap_or_default(),
+        unhealthy_threshold: args.unhealthy_threshold.unwrap_or_default(),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_compute::v1beta1::CreateHealthCheckRequest {
+        parent,
+        health_check: Some(health_check),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_health_check(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.HealthCheck")
+}
+async fn call_create_health_check(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::CreateHealthCheckRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::HealthCheck,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::HealthCheckClient::new(client.sdk())
+        .create_health_check(request)
+        .await
+}
+/// The flags of `update-health-check`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(
+            true
+        ).multiple(
+            true
+        ).args(
+            ["protocol",
+            "ipv4_address",
+            "port",
+            "path",
+            "expected_status",
+            "interval",
+            "timeout",
+            "healthy_threshold",
+            "unhealthy_threshold"]
+        )
+    )
+)]
+pub struct UpdateHealthCheckArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`. Needed unless `--health-check` is given a whole name, which has it.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: Option<String>,
+    /// The health check to change.
+    ///
+    /// Its id, completed with `--project` and `--zone` and `--instance`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`.
+    #[arg(long = "health-check", value_name = "HEALTH_CHECK")]
+    pub health_check: String,
+    /// How the service is probed. `TCP` when not set.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "protocol", value_parser = ["TCP", "HTTP"])]
+    pub protocol: Option<String>,
+    /// The address probed: an IPv4 address of one of the instance's network
+    /// interfaces, in dotted-quad form.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "ipv4-address")]
+    pub ipv4_address: Option<String>,
+    /// The port probed, 1 to 65535.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "port")]
+    pub port: Option<i32>,
+    /// The path an HTTP probe requests, starting with `/`, at most 1024
+    /// characters of printable ASCII without spaces. `/` when not set; refused
+    /// on a TCP check.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "path")]
+    pub path: Option<String>,
+    /// The HTTP statuses that count as healthy: one status (`200`) or a range
+    /// (`200-299`), each from 200 to 599. `200-399` when not set; refused on a
+    /// TCP check.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "expected-status")]
+    pub expected_status: Option<String>,
+    /// How often the service is probed: 10 or 30 seconds, each priced as its
+    /// own product. 30 seconds when not set.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "interval", value_name = "DURATION", value_parser = duration)]
+    pub interval: Option<::origincloud_core::protobuf::Duration>,
+    /// How long a probe waits for its answer, in whole seconds from 2 seconds
+    /// to below `--interval`. 5 seconds when not set.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "timeout", value_name = "DURATION", value_parser = duration)]
+    pub timeout: Option<::origincloud_core::protobuf::Duration>,
+    /// Probes in a row that have to succeed before the check is healthy, 2 to
+    /// 10. 3 when 0 or not set.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "healthy-threshold")]
+    pub healthy_threshold: Option<i32>,
+    /// Probes in a row that have to fail before the check is unhealthy, 2 to
+    /// 10. 3 when 0 or not set.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "unhealthy-threshold")]
+    pub unhealthy_threshold: Option<i32>,
+    /// A UUID; a repeat with the same id changes nothing again and returns the
+    /// first request's result. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn update_health_check(
+    ctx: &Context<'_>,
+    args: UpdateHealthCheckArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            Some(args.health_check.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            args.health_check.as_str(),
+        )?;
+    let mut health_check = ::origincloud_compute::v1beta1::HealthCheck {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.protocol.as_deref() {
+        health_check.protocol = ::origincloud_compute::v1beta1::health_check::Protocol::from_str_name(
+                value,
+            )
+            .map_or(0, |v| v as i32);
+        paths.push("protocol".to_owned());
+    }
+    if let Some(value) = args.ipv4_address.clone() {
+        health_check.ipv4_address = value;
+        paths.push("ipv4_address".to_owned());
+    }
+    if let Some(value) = args.port {
+        health_check.port = value;
+        paths.push("port".to_owned());
+    }
+    if let Some(value) = args.path.clone() {
+        health_check.path = value;
+        paths.push("path".to_owned());
+    }
+    if let Some(value) = args.expected_status.clone() {
+        health_check.expected_status = value;
+        paths.push("expected_status".to_owned());
+    }
+    if let Some(value) = args.interval {
+        health_check.interval = Some(value);
+        paths.push("interval".to_owned());
+    }
+    if let Some(value) = args.timeout {
+        health_check.timeout = Some(value);
+        paths.push("timeout".to_owned());
+    }
+    if let Some(value) = args.healthy_threshold {
+        health_check.healthy_threshold = value;
+        paths.push("healthy_threshold".to_owned());
+    }
+    if let Some(value) = args.unhealthy_threshold {
+        health_check.unhealthy_threshold = value;
+        paths.push("unhealthy_threshold".to_owned());
+    }
+    let request = ::origincloud_compute::v1beta1::UpdateHealthCheckRequest {
+        health_check: Some(health_check),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_health_check(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.HealthCheck")
+}
+async fn call_update_health_check(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::UpdateHealthCheckRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::HealthCheck,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::HealthCheckClient::new(client.sdk())
+        .update_health_check(request)
+        .await
+}
+/// The flags of `delete-health-check`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteHealthCheckArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`. Needed unless `--health-check` is given a whole name, which has it.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: Option<String>,
+    /// The health check to delete.
+    ///
+    /// Its id, completed with `--project` and `--zone` and `--instance`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`.
+    #[arg(long = "health-check", value_name = "HEALTH_CHECK")]
+    pub health_check: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_health_check(
+    ctx: &Context<'_>,
+    args: DeleteHealthCheckArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            Some(args.health_check.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}",
+            ],
+            &["compute"],
+            "health-check",
+            args.health_check.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::DeleteHealthCheckRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "health check",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_health_check(&client, request).await.map_err(api_error)?;
+    let _ = response;
+    Ok(deleted("health check", &deleted_name))
+}
+async fn call_delete_health_check(
+    client: &ConfirmedClient,
+    request: ::origincloud_compute::v1beta1::DeleteHealthCheckRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::protobuf::Empty,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::HealthCheckClient::new(client.sdk())
+        .delete_health_check(request)
         .await
 }
 /// The flags of `get-image`.
