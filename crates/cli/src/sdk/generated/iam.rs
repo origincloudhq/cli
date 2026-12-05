@@ -748,6 +748,10 @@ pub struct DeleteFederatedCredentialArgs {
     /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
     #[arg(long = "federated-credential", value_name = "FEDERATED_CREDENTIAL")]
     pub federated_credential: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day succeeds as the first did, without deleting again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -794,6 +798,7 @@ async fn delete_federated_credential(
         )?;
     let request = ::origincloud_iam::v1beta1::DeleteFederatedCredentialRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -1318,6 +1323,10 @@ pub struct DeleteRoleArgs {
     /// Its id, or its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`, or its relative name, `roles/{role}`, `organizations/{organization}/roles/{role}` or `projects/{project}/roles/{role}`.
     #[arg(long = "role", value_name = "ROLE")]
     pub role: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day returns the role as it is now, without deleting it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -1350,6 +1359,7 @@ async fn delete_role(
         )?;
     let request = ::origincloud_iam::v1beta1::DeleteRoleRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -2224,6 +2234,10 @@ pub struct DeleteServiceAccountArgs {
     /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day succeeds as the first did, without deleting again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -2254,6 +2268,7 @@ async fn delete_service_account(
         )?;
     let request = ::origincloud_iam::v1beta1::DeleteServiceAccountRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -2572,6 +2587,10 @@ pub struct DeleteServiceAccountKeyArgs {
     /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day succeeds as the first did, without deleting again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -2618,6 +2637,7 @@ async fn delete_service_account_key(
         )?;
     let request = ::origincloud_iam::v1beta1::DeleteServiceAccountKeyRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
