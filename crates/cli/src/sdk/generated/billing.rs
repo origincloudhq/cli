@@ -738,6 +738,10 @@ pub struct DeleteBillingAccountArgs {
     /// Its id, completed with `--organization`, or its full name, `//billing.origincloudapis.eu/organizations/{organization}/billingAccounts/{billing_account}`, or its relative name, `organizations/{organization}/billingAccounts/{billing_account}`.
     #[arg(long = "billing-account", value_name = "BILLING_ACCOUNT")]
     pub billing_account: String,
+    /// A UUID; a repeat with the same id succeeds as the first request did and
+    /// deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -768,6 +772,7 @@ async fn delete_billing_account(
         )?;
     let request = ::origincloud_billing::v1beta1::DeleteBillingAccountRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,

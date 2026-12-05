@@ -1526,6 +1526,9 @@ pub struct DeleteImageArgs {
     /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or its relative name, `projects/{project}/zones/{zone}/images/{image}`.
     #[arg(long = "image", value_name = "IMAGE")]
     pub image: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -1552,6 +1555,7 @@ async fn delete_image(
         )?;
     let request = ::origincloud_compute::v1beta1::DeleteImageRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -3160,6 +3164,9 @@ pub struct DeleteKeyPairArgs {
     /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`, or its relative name, `projects/{project}/keyPairs/{key_pair}`.
     #[arg(long = "key-pair", value_name = "KEY_PAIR")]
     pub key_pair: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -3185,6 +3192,7 @@ async fn delete_key_pair(
         )?;
     let request = ::origincloud_compute::v1beta1::DeleteKeyPairRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -3626,6 +3634,9 @@ pub struct DeleteLaunchTemplateArgs {
     /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/launchTemplates/{launch_template}`, or its relative name, `projects/{project}/launchTemplates/{launch_template}`.
     #[arg(long = "launch-template", value_name = "LAUNCH_TEMPLATE")]
     pub launch_template: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -3651,6 +3662,7 @@ async fn delete_launch_template(
         )?;
     let request = ::origincloud_compute::v1beta1::DeleteLaunchTemplateRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -3966,6 +3978,9 @@ pub struct DeleteLaunchTemplateVersionArgs {
     /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/launchTemplates/{launch_template}`, or its relative name, `projects/{project}/launchTemplates/{launch_template}`.
     #[arg(long = "launch-template", value_name = "LAUNCH_TEMPLATE")]
     pub launch_template: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -3991,6 +4006,7 @@ async fn delete_launch_template_version(
         )?;
     let request = ::origincloud_compute::v1beta1::DeleteLaunchTemplateVersionRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,

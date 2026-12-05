@@ -362,6 +362,10 @@ pub struct DeleteOrganizationArgs {
     /// Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: String,
+    /// A UUID; a repeat with the same id succeeds as the first request did and
+    /// deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -386,6 +390,7 @@ async fn delete_organization(
         )?;
     let request = ::origincloud_resourcemanager::v1beta1::DeleteOrganizationRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
@@ -738,6 +743,10 @@ pub struct DeleteProjectArgs {
     /// Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`.
     #[arg(long = "project", value_name = "PROJECT")]
     pub project: String,
+    /// A UUID; a repeat with the same id succeeds as the first request did and
+    /// deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -762,6 +771,7 @@ async fn delete_project(
         )?;
     let request = ::origincloud_resourcemanager::v1beta1::DeleteProjectRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,

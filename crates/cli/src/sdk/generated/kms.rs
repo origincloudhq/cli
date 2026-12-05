@@ -489,6 +489,10 @@ pub struct DeleteGrantArgs {
     /// Its id, completed with `--project` and `--region` and `--key`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}/grants/{grant}`, or its relative name, `projects/{project}/regions/{region}/keys/{key}/grants/{grant}`.
     #[arg(long = "grant", value_name = "GRANT")]
     pub grant: String,
+    /// A UUID; a repeat with the same id within a day is answered as the
+    /// first request was, instead of retiring the grant again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
     #[command(flatten)]
     pub confirmation: confirm::Confirmation,
 }
@@ -522,6 +526,7 @@ async fn delete_grant(
         )?;
     let request = ::origincloud_kms::v1beta1::DeleteGrantRequest {
         name,
+        request_id: args.request_id.clone().unwrap_or_default(),
     };
     let confirmed = confirm::require(
         args.confirmation,
