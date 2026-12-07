@@ -397,20 +397,20 @@ pub enum Commands {
     GetRoute(GetRouteArgs),
     #[command(
         name = "list-routes",
-        about = "Lists a route table's routes, oldest first",
-        long_about = "Lists a route table's routes, oldest first. Its local routes aren't listed: they are the table's `localRoutes`."
+        about = "Lists a route table's routes, oldest first, then the routes of the gateway endpoints attached to it",
+        long_about = "Lists a route table's routes, oldest first, then the routes of the gateway endpoints attached to it. Its local routes aren't listed: they are the table's `localRoutes`."
     )]
     ListRoutes(ListRoutesArgs),
     #[command(
         name = "create-route",
         about = "Adds a route to a route table",
-        long_about = "Adds a route to a route table. Refused with `FAILED_PRECONDITION` when the table has a route to the same destination. The operation is done once the change is recorded; the network applies it within seconds."
+        long_about = "Adds a route to a route table. Refused with `FAILED_PRECONDITION` when the table has a route to the same destination, and with `INVALID_ARGUMENT` for a route to a gateway endpoint or to exactly a gateway endpoint service's address `/32`. The operation is done once the change is recorded; the network applies it within seconds."
     )]
     CreateRoute(CreateRouteArgs),
     #[command(
         name = "delete-route",
         about = "Removes a route from its route table",
-        long_about = "Removes a route from its route table. The operation is done once the change is recorded; the network applies it within seconds."
+        long_about = "Removes a route from its route table. A gateway endpoint's route is refused with `FAILED_PRECONDITION` naming the endpoint: it goes when the table is detached from the endpoint, or the endpoint is deleted. The operation is done once the change is recorded; the network applies it within seconds."
     )]
     DeleteRoute(DeleteRouteArgs),
     #[command(
@@ -661,6 +661,36 @@ pub enum Commands {
         long_about = "Deletes a VPC with its resolver policy association. Refused with `FAILED_PRECONDITION` while the VPC has subnets, security groups, ACLs, route tables or an internet gateway, except those the platform created with it, which are deleted with it. The operation is done once the change is recorded; the network applies it within seconds."
     )]
     DeleteVpc(DeleteVpcArgs),
+    #[command(
+        name = "get-vpc-endpoint",
+        about = "Returns a gateway endpoint",
+        long_about = "Returns a gateway endpoint."
+    )]
+    GetVpcEndpoint(GetVpcEndpointArgs),
+    #[command(
+        name = "list-vpc-endpoints",
+        about = "Lists the gateway endpoints in a region, oldest first",
+        long_about = "Lists the gateway endpoints in a region, oldest first."
+    )]
+    ListVpcEndpoints(ListVpcEndpointsArgs),
+    #[command(
+        name = "create-vpc-endpoint",
+        about = "Creates a gateway endpoint in a VPC for a service",
+        long_about = "Creates a gateway endpoint in a VPC for a service. A VPC has at most one endpoint per service: a second is refused with `FAILED_PRECONDITION`. Refused with `INVALID_ARGUMENT` for a service that isn't offered and for a route table of another VPC, and with `FAILED_PRECONDITION` while the region doesn't serve the service yet. The operation is done once the change is recorded."
+    )]
+    CreateVpcEndpoint(CreateVpcEndpointArgs),
+    #[command(
+        name = "update-vpc-endpoint",
+        about = "Changes a gateway endpoint's route tables and tags",
+        long_about = "Changes a gateway endpoint's route tables and tags. The operation is done once the change is recorded."
+    )]
+    UpdateVpcEndpoint(UpdateVpcEndpointArgs),
+    #[command(
+        name = "delete-vpc-endpoint",
+        about = "Deletes a gateway endpoint, detaching it from its route tables",
+        long_about = "Deletes a gateway endpoint, detaching it from its route tables. The operation is done once the change is recorded."
+    )]
+    DeleteVpcEndpoint(DeleteVpcEndpointArgs),
     #[command(
         name = "get-vpn-connection",
         about = "Returns a VPN connection",
@@ -916,6 +946,11 @@ pub async fn run(
         Commands::CreateVpc(args) => create_vpc(ctx, args).await,
         Commands::UpdateVpc(args) => update_vpc(ctx, args).await,
         Commands::DeleteVpc(args) => delete_vpc(ctx, args).await,
+        Commands::GetVpcEndpoint(args) => get_vpc_endpoint(ctx, args).await,
+        Commands::ListVpcEndpoints(args) => list_vpc_endpoints(ctx, args).await,
+        Commands::CreateVpcEndpoint(args) => create_vpc_endpoint(ctx, args).await,
+        Commands::UpdateVpcEndpoint(args) => update_vpc_endpoint(ctx, args).await,
+        Commands::DeleteVpcEndpoint(args) => delete_vpc_endpoint(ctx, args).await,
         Commands::GetVpnConnection(args) => get_vpn_connection(ctx, args).await,
         Commands::ListVpnConnections(args) => list_vpn_connections(ctx, args).await,
         Commands::CreateVpnConnection(args) => create_vpn_connection(ctx, args).await,
@@ -6796,7 +6831,10 @@ pub struct CreateRouteArgs {
     /// all-zero address and prefix length 0, or the IPv6 one, `::/0`; to a NAT
     /// gateway, the IPv4 default route only; to a VPN gateway, any IPv4 block
     /// but the default that doesn't overlap the VPC's own IPv4 range. Any other
-    /// is refused with `INVALID_ARGUMENT`.
+    /// is refused with `INVALID_ARGUMENT`, and so is exactly the `/32` of a
+    /// gateway endpoint service's address, which only the endpoint's own route
+    /// takes. A wider block holding that address is taken, and loses to the
+    /// endpoint's route as the shorter prefix.
     #[arg(long = "destination")]
     pub destination: String,
     /// The full name of the internet gateway of the table's VPC to send the
@@ -11044,6 +11082,466 @@ async fn call_delete_vpc(
 > {
     ::origincloud_network::v1beta1::VpcClient::new(client.sdk())
         .delete_vpc(request)
+        .await
+}
+/// The flags of `get-vpc-endpoint`.
+#[derive(clap::Args, Debug)]
+pub struct GetVpcEndpointArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The endpoint to return.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`, or its relative name, `projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`.
+    #[arg(long = "vpc-endpoint", value_name = "VPC_ENDPOINT")]
+    pub vpc_endpoint: String,
+}
+async fn get_vpc_endpoint(
+    ctx: &Context<'_>,
+    args: GetVpcEndpointArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            Some(args.vpc_endpoint.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            args.vpc_endpoint.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetVpcEndpointRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_vpc_endpoint(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.network.v1beta1.VpcEndpoint")
+}
+async fn call_get_vpc_endpoint(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetVpcEndpointRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::VpcEndpoint,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpcEndpointClient::new(client.sdk())
+        .get_vpc_endpoint(request)
+        .await
+}
+/// The flags of `list-vpc-endpoints`.
+#[derive(clap::Args, Debug)]
+pub struct ListVpcEndpointsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The most endpoints to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_vpc_endpoints(
+    ctx: &Context<'_>,
+    args: ListVpcEndpointsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let request = ::origincloud_network::v1beta1::ListVpcEndpointsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_vpc_endpoints(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "vpcEndpoints",
+                item: Some("origincloud.network.v1beta1.VpcEndpoint"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin network create-vpc-endpoint"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_vpc_endpoints(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.vpc_endpoints);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListVpcEndpointsResponse {
+            vpc_endpoints: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "vpcEndpoints",
+            item: Some("origincloud.network.v1beta1.VpcEndpoint"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin network create-vpc-endpoint"),
+        },
+    )
+}
+async fn call_list_vpc_endpoints(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListVpcEndpointsRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListVpcEndpointsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpcEndpointClient::new(client.sdk())
+        .list_vpc_endpoints(request)
+        .await
+}
+/// The flags of `create-vpc-endpoint`.
+#[derive(clap::Args, Debug)]
+pub struct CreateVpcEndpointArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The full name of the VPC the endpoint serves, of the same project and
+    /// region.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcs/{vpc}`. A resource of another scope takes its full name.
+    #[arg(long = "vpc", value_name = "NAME")]
+    pub vpc: String,
+    /// The full name of the service the endpoint reaches. Only
+    /// `//network.origincloudapis.eu/endpointServices/objectstorage`, the
+    /// region's object storage, is offered.
+    ///
+    /// Its id or its relative name, `endpointServices/{endpoint_service}`, or its full name, `//network.origincloudapis.eu/endpointServices/{endpoint_service}`.
+    #[arg(long = "service", value_name = "NAME")]
+    pub service: String,
+    /// The full names of the route tables the endpoint is attached to, each a
+    /// route table of the endpoint's VPC. Empty: attached to none.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`. A resource of another scope takes its full name.
+    ///
+    /// Repeat for more.
+    #[arg(long = "route-table", value_name = "NAME")]
+    pub route_table: Vec<String>,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of creating a second endpoint. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_vpc_endpoint(
+    ctx: &Context<'_>,
+    args: CreateVpcEndpointArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/regions/{region}")?;
+    let vpc = reference(
+        &names,
+        &["projects/{project}/regions/{region}/vpcs/{vpc}"],
+        &["network"],
+        "--vpc",
+        args.vpc.as_str(),
+    )?;
+    let service = reference(
+        &names,
+        &["endpointServices/{endpoint_service}"],
+        &["network"],
+        "--service",
+        args.service.as_str(),
+    )?;
+    let route_tables = args
+        .route_table
+        .iter()
+        .map(|v| reference(
+            &names,
+            &["projects/{project}/regions/{region}/routeTables/{route_table}"],
+            &["network"],
+            "--route-table",
+            v.as_str(),
+        ))
+        .collect::<anyhow::Result<Vec<String>>>()?;
+    let vpc_endpoint = ::origincloud_network::v1beta1::VpcEndpoint {
+        vpc,
+        service,
+        route_tables,
+        tags: tags(&args.tag),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateVpcEndpointRequest {
+        parent,
+        vpc_endpoint: Some(vpc_endpoint),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_vpc_endpoint(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpcEndpoint")
+}
+async fn call_create_vpc_endpoint(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateVpcEndpointRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpcEndpoint>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpcEndpointClient::new(client.sdk())
+        .create_vpc_endpoint(request)
+        .await
+}
+/// The flags of `update-vpc-endpoint`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(
+            true
+        ).multiple(true).args(["route_table", "no_route_tables", "tag", "no_tags"])
+    )
+)]
+pub struct UpdateVpcEndpointArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The vpc endpoint to change.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`, or its relative name, `projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`.
+    #[arg(long = "vpc-endpoint", value_name = "VPC_ENDPOINT")]
+    pub vpc_endpoint: String,
+    /// The full names of the route tables the endpoint is attached to, each a
+    /// route table of the endpoint's VPC. Empty: attached to none.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/routeTables/{route_table}`. A resource of another scope takes its full name.
+    ///
+    /// Repeat for more. Replaces all of them, so give every one to keep; `--no-route-tables` removes them all. Left as they are when neither is given.
+    #[arg(long = "route-table", value_name = "NAME")]
+    pub route_table: Vec<String>,
+    /// Remove all of its route tables.
+    #[arg(long = "no-route-tables", conflicts_with = "route_table")]
+    pub no_route_tables: bool,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of changing the endpoint again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn update_vpc_endpoint(
+    ctx: &Context<'_>,
+    args: UpdateVpcEndpointArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            Some(args.vpc_endpoint.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            args.vpc_endpoint.as_str(),
+        )?;
+    let mut vpc_endpoint = ::origincloud_network::v1beta1::VpcEndpoint {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if args.no_route_tables || !args.route_table.is_empty() {
+        vpc_endpoint.route_tables = args
+            .route_table
+            .iter()
+            .map(|v| reference(
+                &names,
+                &["projects/{project}/regions/{region}/routeTables/{route_table}"],
+                &["network"],
+                "--route-table",
+                v.as_str(),
+            ))
+            .collect::<anyhow::Result<Vec<String>>>()?;
+        paths.push("route_tables".to_owned());
+    }
+    if args.no_tags || !args.tag.is_empty() {
+        vpc_endpoint.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    let request = ::origincloud_network::v1beta1::UpdateVpcEndpointRequest {
+        vpc_endpoint: Some(vpc_endpoint),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_vpc_endpoint(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.network.v1beta1.VpcEndpoint")
+}
+async fn call_update_vpc_endpoint(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::UpdateVpcEndpointRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_network::v1beta1::VpcEndpoint>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpcEndpointClient::new(client.sdk())
+        .update_vpc_endpoint(request)
+        .await
+}
+/// The flags of `delete-vpc-endpoint`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteVpcEndpointArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The endpoint to delete.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`, or its relative name, `projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}`.
+    #[arg(long = "vpc-endpoint", value_name = "VPC_ENDPOINT")]
+    pub vpc_endpoint: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_vpc_endpoint(
+    ctx: &Context<'_>,
+    args: DeleteVpcEndpointArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            Some(args.vpc_endpoint.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/vpcEndpoints/{vpc_endpoint}"],
+            &["network"],
+            "vpc-endpoint",
+            args.vpc_endpoint.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteVpcEndpointRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "vpc endpoint",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_vpc_endpoint(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("vpc endpoint", &deleted_name))
+}
+async fn call_delete_vpc_endpoint(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteVpcEndpointRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::VpcEndpointClient::new(client.sdk())
+        .delete_vpc_endpoint(request)
         .await
 }
 /// The flags of `get-vpn-connection`.

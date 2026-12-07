@@ -48,6 +48,8 @@ pub struct QueryTimeSeriesArgs {
     /// The full name of the resource whose metrics to return, in `--project`: an
     /// instance,
     /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`,
+    /// a health check,
+    /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`,
     /// a volume,
     /// `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/volumes/{volume}`,
     /// or a network interface,
