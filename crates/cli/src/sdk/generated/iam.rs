@@ -54,6 +54,36 @@ pub enum Commands {
     )]
     DeleteFederatedCredential(DeleteFederatedCredentialArgs),
     #[command(
+        name = "get-hmac-key",
+        about = "Returns an HMAC key, deleted or not; never its secret",
+        long_about = "Returns an HMAC key, deleted or not; never its secret. Needs `iam.hmac_key.get` on the organization."
+    )]
+    GetHmacKey(GetHmacKeyArgs),
+    #[command(
+        name = "list-hmac-keys",
+        about = "Lists a service account's HMAC keys, oldest first; never a secret",
+        long_about = "Lists a service account's HMAC keys, oldest first; never a secret. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.hmac_key.list` on the organization."
+    )]
+    ListHmacKeys(ListHmacKeysArgs),
+    #[command(
+        name = "create-hmac-key",
+        about = "Creates an HMAC key for an active `EXTERNAL` service account and returns its secret in `secret`, in this response only: store it now",
+        long_about = "Creates an HMAC key for an active `EXTERNAL` service account and returns its secret in `secret`, in this response only: store it now. Whoever holds the secret signs S3 requests as the service account, so creating a key needs `iam.hmac_key.create` and `iam.service_account.act_as` on the organization. A service account has at most 10 keys that aren't deleted; an 11th is refused with `CONFLICT`. A `WORKLOAD` service account never has a key: it is refused with `INVALID_ARGUMENT`."
+    )]
+    CreateHmacKey(CreateHmacKeyArgs),
+    #[command(
+        name = "rotate-hmac-key",
+        about = "Replaces an active HMAC key with a new one: issues a key for the same service account, with a new name, a new access key id and a new secret, and deletes the old key at once, as DeleteHmacKey does",
+        long_about = "Replaces an active HMAC key with a new one: issues a key for the same service account, with a new name, a new access key id and a new secret, and deletes the old key at once, as DeleteHmacKey does. Returns the new key, whose `rotatedFrom` names the old one, with its secret in `secret`, in this response only: store it now. Since the old key is deleted in the same step, rotating never exceeds the limit of 10 keys. Rotating a deleted key is refused with `CONFLICT`. Needs `iam.hmac_key.rotate` and `iam.service_account.act_as` on the organization."
+    )]
+    RotateHmacKey(RotateHmacKeyArgs),
+    #[command(
+        name = "delete-hmac-key",
+        about = "Deletes an HMAC key, which revokes it: S3 requests signed with it are refused from then on",
+        long_about = "Deletes an HMAC key, which revokes it: S3 requests signed with it are refused from then on. A request the S3 endpoint is already serving finishes. The key stays readable as `DELETED`, and its access key id is never given to another key. Deleting a deleted key succeeds. Needs `iam.hmac_key.delete` on the organization."
+    )]
+    DeleteHmacKey(DeleteHmacKeyArgs),
+    #[command(
         name = "get-permission",
         about = "Returns a permission",
         long_about = "Returns a permission."
@@ -224,6 +254,11 @@ pub async fn run(
         Commands::DeleteFederatedCredential(args) => {
             delete_federated_credential(ctx, args).await
         }
+        Commands::GetHmacKey(args) => get_hmac_key(ctx, args).await,
+        Commands::ListHmacKeys(args) => list_hmac_keys(ctx, args).await,
+        Commands::CreateHmacKey(args) => create_hmac_key(ctx, args).await,
+        Commands::RotateHmacKey(args) => rotate_hmac_key(ctx, args).await,
+        Commands::DeleteHmacKey(args) => delete_hmac_key(ctx, args).await,
         Commands::GetPermission(args) => get_permission(ctx, args).await,
         Commands::ListPermissions(args) => list_permissions(ctx, args).await,
         Commands::TestIamPermissions(args) => test_iam_permissions(ctx, args).await,
@@ -826,6 +861,432 @@ async fn call_delete_federated_credential(
 > {
     ::origincloud_iam::v1beta1::FederatedCredentialClient::new(client.sdk())
         .delete_federated_credential(request)
+        .await
+}
+/// The flags of `get-hmac-key`.
+#[derive(clap::Args, Debug)]
+pub struct GetHmacKeyArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
+    pub service_account: Option<String>,
+    /// The key to return.
+    ///
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
+    pub hmac_key: String,
+}
+async fn get_hmac_key(
+    ctx: &Context<'_>,
+    args: GetHmacKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("service_account", args.service_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/serviceAccounts/{service_account}",
+            &["iam"],
+            "service_account",
+        )?;
+    names
+        .learn(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            Some(args.hmac_key.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            args.hmac_key.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::GetHmacKeyRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_hmac_key(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.HmacKey")
+}
+async fn call_get_hmac_key(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::GetHmacKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::HmacKey,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::HmacKeyClient::new(client.sdk())
+        .get_hmac_key(request)
+        .await
+}
+/// The flags of `list-hmac-keys`.
+#[derive(clap::Args, Debug)]
+pub struct ListHmacKeysArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
+    pub service_account: Option<String>,
+    /// The most keys to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+    /// Whether deleted keys are listed too.
+    #[arg(
+        long = "show-deleted",
+        value_name = "true|false",
+        action = clap::ArgAction::Set
+    )]
+    pub show_deleted: Option<bool>,
+}
+async fn list_hmac_keys(
+    ctx: &Context<'_>,
+    args: ListHmacKeysArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("service_account", args.service_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/serviceAccounts/{service_account}",
+            &["iam"],
+            "service_account",
+        )?;
+    let parent = names
+        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+    let request = ::origincloud_iam::v1beta1::ListHmacKeysRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+        show_deleted: args.show_deleted.unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_hmac_keys(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "hmacKeys",
+                item: Some("origincloud.iam.v1beta1.HmacKey"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin iam create-hmac-key"),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_hmac_keys(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.hmac_keys);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_iam::v1beta1::ListHmacKeysResponse {
+            hmac_keys: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "hmacKeys",
+            item: Some("origincloud.iam.v1beta1.HmacKey"),
+            columns: &[],
+            parents: listed,
+            create: Some("origin iam create-hmac-key"),
+        },
+    )
+}
+async fn call_list_hmac_keys(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::ListHmacKeysRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::ListHmacKeysResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::HmacKeyClient::new(client.sdk())
+        .list_hmac_keys(request)
+        .await
+}
+/// The flags of `create-hmac-key`.
+#[derive(clap::Args, Debug)]
+pub struct CreateHmacKeyArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
+    pub service_account: Option<String>,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day creates nothing and is refused with `CONFLICT`: the secret went to
+    /// the first request only. The error's `ErrorInfo` metadata names the key
+    /// under `hmacKey`; rotate it to get a secret you have, or delete it. The
+    /// same `--request-id` with a different request is refused with `CONFLICT`
+    /// without that metadata. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn create_hmac_key(
+    ctx: &Context<'_>,
+    args: CreateHmacKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("service_account", args.service_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/serviceAccounts/{service_account}",
+            &["iam"],
+            "service_account",
+        )?;
+    let parent = names
+        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+    let hmac_key = ::origincloud_iam::v1beta1::HmacKey {
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_iam::v1beta1::CreateHmacKeyRequest {
+        parent,
+        hmac_key: Some(hmac_key),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_hmac_key(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.HmacKey")
+}
+async fn call_create_hmac_key(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::CreateHmacKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::HmacKey,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::HmacKeyClient::new(client.sdk())
+        .create_hmac_key(request)
+        .await
+}
+/// The flags of `rotate-hmac-key`.
+#[derive(clap::Args, Debug)]
+pub struct RotateHmacKeyArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
+    pub service_account: Option<String>,
+    /// The key to replace.
+    ///
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
+    pub hmac_key: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day rotates nothing and is refused with `CONFLICT`: the new secret went
+    /// to the first request only. The error's `ErrorInfo` metadata names the
+    /// new key under `hmacKey`; rotate that one, with another `--request-id`, to
+    /// get a secret you have. The same `--request-id` with a different request
+    /// is refused with `CONFLICT` without that metadata. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn rotate_hmac_key(
+    ctx: &Context<'_>,
+    args: RotateHmacKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("service_account", args.service_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/serviceAccounts/{service_account}",
+            &["iam"],
+            "service_account",
+        )?;
+    names
+        .learn(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            Some(args.hmac_key.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            args.hmac_key.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::RotateHmacKeyRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_rotate_hmac_key(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.HmacKey")
+}
+async fn call_rotate_hmac_key(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::RotateHmacKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::HmacKey,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::HmacKeyClient::new(client.sdk())
+        .rotate_hmac_key(request)
+        .await
+}
+/// The flags of `delete-hmac-key`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteHmacKeyArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
+    pub service_account: Option<String>,
+    /// The key to delete.
+    ///
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
+    pub hmac_key: String,
+    /// A UUID. A repeat of the request with the same `--request-id` within a
+    /// day succeeds as the first did, without deleting again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_hmac_key(
+    ctx: &Context<'_>,
+    args: DeleteHmacKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("service_account", args.service_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/serviceAccounts/{service_account}",
+            &["iam"],
+            "service_account",
+        )?;
+    names
+        .learn(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            Some(args.hmac_key.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+            ],
+            &["iam"],
+            "hmac-key",
+            args.hmac_key.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::DeleteHmacKeyRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "hmac key",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_hmac_key(&client, request).await.map_err(api_error)?;
+    let _ = response;
+    Ok(deleted("hmac key", &deleted_name))
+}
+async fn call_delete_hmac_key(
+    client: &ConfirmedClient,
+    request: ::origincloud_iam::v1beta1::DeleteHmacKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::protobuf::Empty,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::HmacKeyClient::new(client.sdk())
+        .delete_hmac_key(request)
         .await
 }
 /// The flags of `get-permission`.
