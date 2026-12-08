@@ -12,8 +12,8 @@ description: >-
   `origin mcp serve` tools.
 license: Apache-2.0
 metadata:
-  api-revision: "681b87f0b98510893f978663d77a2350a8c58630"
-  cli-version: "4.0.0"
+  api-revision: "787c1423f5349778c89de1f18cbf87f96a49e0b8"
+  cli-version: "5.0.0"
 ---
 # Origin Cloud with the `origin` CLI
 
@@ -257,12 +257,12 @@ and the checks the commands alone don't show.
 | Service | Reference | Resources |
 |---|---|---|
 | billing | [references/billing.md](references/billing.md), [workflows](references/billing-workflows.md) | billingAccounts, projectBillingInfos, billingCountries, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
-| compute | [references/compute.md](references/compute.md), [workflows](references/compute-workflows.md) | instanceTypes, imageFamilies, images, instances, instanceUserData, keyPairs, launchTemplates, publicImages, volumeAttachments |
+| compute | [references/compute.md](references/compute.md), [workflows](references/compute-workflows.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
-| iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, federatedCredentials, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
+| iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
 | kms | [references/kms.md](references/kms.md) | grants, keys, publicKeys |
 | location | [references/location.md](references/location.md) | regions, zones |
-| network | [references/network.md](references/network.md), [workflows](references/network-workflows.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, vpcs, vpnConnections, vpnGateways |
+| network | [references/network.md](references/network.md), [workflows](references/network-workflows.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
 | observability | [references/observability.md](references/observability.md) | — |
 | pvs | [references/pvs.md](references/pvs.md), [workflows](references/pvs-workflows.md) | snapshots, storageClasses, volumes |
 | resourcemanager | [references/resourcemanager.md](references/resourcemanager.md) | organizations, projects, organizationQuotas, projectQuotas |
