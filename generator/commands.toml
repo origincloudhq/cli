@@ -898,7 +898,7 @@ columns = ["name", "display_name", "issuer", "state", "create_time"]
 [[view]]
 service = "dns"
 message = "RecordSet"
-columns = ["name", "dns_name", "type", "ttl", "basic.values", "alias.floating_ip"]
+columns = ["name", "dns_name", "type", "ttl", "basic.values", "alias.floating_ip", "alias.network_load_balancer"]
 
 [[view]]
 service = "dns"

@@ -560,6 +560,36 @@ z-2                  corp          PRIVATE      ACTIVE   3h ago
     assert!(wide.contains("NAME SERVERS"), "{wide}");
 }
 
+/// Record sets are listed with their values or what they alias, a Floating
+/// IP or a network load balancer.
+#[tokio::test(flavor = "multi_thread")]
+async fn record_sets_are_listed_by_their_values_or_alias_target() {
+    const RECORD_SETS: &str = r#"{"recordSets":[
+        {"name":"projects/p/hostedZones/z-1/recordSets/rs-1","dnsName":"a.example.com",
+         "type":"A","ttl":"300s","basic":{"values":["192.0.2.1"]}},
+        {"name":"projects/p/hostedZones/z-1/recordSets/rs-2","dnsName":"ip.example.com",
+         "type":"A","alias":{"floatingIp":
+         "//network.origincloudapis.eu/projects/p/regions/r/floatingIps/fip-1"}},
+        {"name":"projects/p/hostedZones/z-1/recordSets/rs-3","dnsName":"lb.example.com",
+         "type":"A","alias":{"networkLoadBalancer":
+         "//network.origincloudapis.eu/projects/p/regions/r/networkLoadBalancers/lb-1"}}]}"#;
+    let (table, _) = tables(
+        RECORD_SETS.to_owned(),
+        "dns",
+        &["list-record-sets", "--project", "p", "--hosted-zone", "z-1"],
+    )
+    .await;
+    assert_eq!(
+        table,
+        "\
+NAME   DNS NAME         TYPE   TTL    VALUES      FLOATING IP   NETWORK LOAD BALANCER
+rs-1   a.example.com    A      300s   192.0.2.1
+rs-2   ip.example.com   A                         fip-1
+rs-3   lb.example.com   A                                       lb-1
+"
+    );
+}
+
 /// Billing accounts are listed by name, whether they are the default and
 /// where invoices go; the contact person is in `-o wide`, and the address
 /// and payment method in the account's own fields (`get-billing-account`).
