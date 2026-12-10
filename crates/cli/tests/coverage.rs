@@ -598,6 +598,7 @@ fn deletes_and_one_way_changes_need_the_confirmed_client() {
 fn destructive(name: &str) -> bool {
     name.starts_with("delete-")
         || name.starts_with("terminate-")
+        || name == "rm"
         || name == "release-floating-ip"
         || name == "revoke-service-account"
 }

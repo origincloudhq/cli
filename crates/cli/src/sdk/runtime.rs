@@ -243,7 +243,7 @@ fn service_context<'a>(profile: &'a ClientProfile, service: &str) -> anyhow::Res
 
 /// `endpoint`, if it is an `https://` URL, or an `http://` one to this
 /// machine.
-fn check_endpoint(endpoint: &str) -> anyhow::Result<String> {
+pub(crate) fn check_endpoint(endpoint: &str) -> anyhow::Result<String> {
     let url = url::Url::parse(endpoint)
         .ok()
         .filter(|u| u.has_host())

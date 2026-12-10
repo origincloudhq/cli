@@ -11,7 +11,7 @@ mod nested;
 mod runtime;
 mod vpn_config;
 
-pub(crate) use runtime::{full_reference, read_value_file};
+pub(crate) use runtime::{check_endpoint, full_reference, read_value_file};
 
 // Included rather than declared as modules, so that rustfmt leaves the
 // generated code as the generator wrote it.

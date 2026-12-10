@@ -18,8 +18,8 @@
 //! else `ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT`, else the profile's
 //! `impersonate-service-account` names it, and the SDK's [`Impersonated`]
 //! exchanges the found token for the account's at the STS. The generated
-//! commands, `origin id token` and `origin mcp serve` then act as the
-//! account, through one exchange per process; `origin id login`'s
+//! commands, `origin s3`, `origin id token` and `origin mcp serve` then act
+//! as the account, through one exchange per process; `origin id login`'s
 //! activation of the person's pending role bindings does not.
 
 use std::fmt;
