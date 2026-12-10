@@ -60,8 +60,10 @@ pub struct QueryTimeSeriesArgs {
     /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/listeners/{listener}`,
     /// a target group,
     /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`,
-    /// or a target,
-    /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`.
+    /// a target,
+    /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`,
+    /// or a bucket,
+    /// `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`.
     #[arg(long = "resource")]
     pub resource: String,
     /// The metrics to return, such as
