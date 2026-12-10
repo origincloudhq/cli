@@ -76,6 +76,9 @@ pub async fn run() -> ! {
             cmd,
         )),
         Some(Commands::Skill(cmd)) => printing.exit_with(handler::skill::run_skill_command(cmd)),
+        Some(Commands::S3(cmd)) => {
+            printing.exit_with(handler::s3::run_s3_command(&profile, cmd).await)
+        }
         Some(Commands::Services(cmd)) => printing.exit_with(crate::sdk::run(&profile, cmd).await),
         Some(Commands::Config(cmd)) => printing.exit_with(
             handler::config::run_config_command(&profile, cli.config.as_deref(), cmd).await,

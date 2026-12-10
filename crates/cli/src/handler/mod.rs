@@ -5,5 +5,6 @@ pub mod config;
 pub(crate) mod files;
 pub mod id;
 pub mod mcp;
+pub(crate) mod s3;
 pub(crate) mod skill;
 pub(crate) mod tag_args;

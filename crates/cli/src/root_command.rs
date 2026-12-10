@@ -4,6 +4,7 @@ use crate::config::OutputFormat;
 use crate::handler;
 use crate::handler::id::IdentityCommands;
 use crate::handler::mcp::McpCommands;
+use crate::handler::s3::S3Cli;
 use crate::handler::skill::SkillCommands;
 use crate::output::ColorWhen;
 use crate::sdk::ServiceCommands;
@@ -84,6 +85,13 @@ pub(crate) enum Commands {
     /// current.
     #[command(subcommand)]
     Skill(SkillCommands),
+
+    /// List, upload, download, copy and delete the objects of Object
+    /// Storage, with your login.
+    ///
+    /// The requests go to the region's S3 endpoint with the access token
+    /// `origin id token` prints: no HMAC key is needed.
+    S3(S3Cli),
 
     /// The groups generated from the API definitions, one per service, such
     /// as `location` and `pvs`.

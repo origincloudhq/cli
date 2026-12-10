@@ -21,10 +21,15 @@ time on it. CI must pass: the checks below, run on every pull request.
 ## How the CLI is built
 
 - `crates/cli` is the `origin` binary. The command groups `id`, `config`,
-  `mcp` and `completion` are written by hand (`src/handler/`). `id login`
+  `mcp`, `s3` and `completion` are written by hand (`src/handler/`). `id login`
   calls IAM's `ActivatePendingRoleBindings` once after a user login, as
   the person who signed in, which grants the roles they were invited to
   (`src/handler/id/login.rs`).
+- `origin s3 ls`, `cp` and `rm` (`src/handler/s3/`) call Object Storage's S3
+  endpoint, which isn't part of the API definitions, with the commands'
+  credentials as `Authorization: Bearer`; nothing is signed, and no AWS SDK
+  is used. Their tests, `crates/cli/tests/s3.rs`, run them against a local
+  server.
 - A group per service of the API, such as `origin pvs` and
   `origin location`, is generated (`crates/cli/src/sdk/generated/`) from the
   API definitions in [origincloudhq/api](https://github.com/origincloudhq/api),

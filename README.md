@@ -2,8 +2,9 @@
 
 `origin` is the command-line interface for [Origin Cloud](https://origincloud.eu):
 log in, then manage organisations, projects, access, instances, networks and
-volumes, and look up regions and zones, from a terminal or a script. Every
-command prints a table, or JSON with `-o json`.
+volumes, list, copy and delete the objects of Object Storage, and look up
+regions and zones, from a terminal or a script. A command prints a table, or
+JSON with `-o json`.
 
 ## Install
 
@@ -82,6 +83,7 @@ origin id login --oidc-token-file t  # or as a service account, with your identi
 origin resourcemanager list-organizations
 origin location list-zones
 origin pvs list-volumes --project my-project-123 --zone eu-central1-az1
+origin s3 ls s3://my-bucket/logs/    # the objects of Object Storage
 origin --help                        # every command group
 origin pvs create-volume --help      # every flag of a command
 ```
@@ -166,8 +168,8 @@ lives five minutes at most, and the CLI renews it before it expires. If the
 STS refuses, the command fails and names the account and the reason. It
 never falls back to your own identity.
 
-The generated commands, `origin id token` and `origin mcp serve` act as the
-account. `origin id login` itself does not: it always signs you in.
+The generated commands, `origin s3`, `origin id token` and `origin mcp serve`
+act as the account. `origin id login` itself does not: it always signs you in.
 
 The profile's defaults:
 
@@ -184,7 +186,7 @@ origin config profile
 | `output-format` | `ORIGINCLOUD_OUTPUT_FORMAT` | `table`, `wide`, `json` or `name` (see [Output](#output)); `--output` (`-o`) overrides it. |
 | `default-project` | `ORIGINCLOUD_PROJECT` | `--project` of the generated commands, such as `origin pvs`'s, when not given. |
 | `default-zone` | `ORIGINCLOUD_ZONE` | `--zone` of the generated commands, when not given; not of the lists, which list every zone without `--zone`. |
-| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms` and `secretmanager` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability`, `kms` and `secretmanager` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. |
+| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms` and `secretmanager` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability`, `kms` and `secretmanager` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. `origin s3` calls the region's S3 endpoint, and needs a region (see [Objects](#objects-origin-s3)). |
 | `credentials-file` | `ORIGINCLOUD_CREDENTIALS_FILE` | A service account key's credentials file, as `origin iam create-service-account-key --credentials-file` writes it: every command calls the API as that service account, before a CI job's token and the login session. |
 | `impersonate-service-account` | `ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT` | A service account's full name: every command acts as that account by impersonation, with the credentials found (see [Impersonating a service account](#impersonating-a-service-account)); `--impersonate-service-account` overrides it. |
 
@@ -266,6 +268,42 @@ the connection's type is refused.
 `origin iam create-service-account-key` never prints the credentials file
 it creates: it writes it to the file `--credentials-file` names (see
 [A service account's credentials file](#a-service-accounts-credentials-file)).
+
+## Objects: `origin s3`
+
+`origin s3` lists, uploads, downloads, copies and deletes the objects of
+Object Storage with your login: the access token `origin id token` prints, of
+whoever the CLI acts as. No HMAC key is needed. Buckets themselves are created
+and configured through their own API, not here.
+
+```sh
+origin s3 ls                                     # the buckets
+origin s3 ls s3://my-bucket/logs/                # objects and common prefixes
+origin s3 ls s3://my-bucket --recursive          # every object
+origin s3 cp report.pdf s3://my-bucket/reports/  # upload, keeping the name
+origin s3 cp s3://my-bucket/reports/report.pdf . # download
+origin s3 cp s3://my-bucket/a s3://other/a       # copy on the server
+tar c src | origin s3 cp - s3://my-bucket/src.tar
+origin s3 cp s3://my-bucket/src.tar - | tar t
+origin s3 rm s3://my-bucket/src.tar --yes
+origin s3 rm s3://my-bucket/logs --recursive --yes
+```
+
+- **Endpoint.** `https://objectstorage.{region}.origincloud.zone`, the region
+  from `--region`, else `ORIGINCLOUD_REGION`, the profile's `region` or its
+  default zone. `--endpoint` or `ORIGINCLOUD_S3_ENDPOINT` names another.
+- **`cp`.** An existing object or file is replaced. A destination that is a
+  bucket, a directory, or ends in `/` takes the source's file name. Uploads
+  above 64 MiB, and from standard input, are multipart in 16 MiB parts (larger
+  ones for a file too big for 10,000 of those), and are aborted when they fail
+  or are interrupted. A download is moved into place only once it is whole.
+- **`rm`.** Like every delete, it needs `--yes`. With `--recursive` the prefix
+  is taken as a directory (`logs` deletes `logs/…`, not `logs-old/…`), one
+  request per object.
+- **Errors** are the endpoint's `Code` and `Message`. A busy endpoint
+  (`SlowDown`, `ServiceUnavailable`) and a dropped connection are retried, at
+  most five attempts.
+- **Keys** with a `.` or `..` segment are refused: a URL can't carry them.
 
 ## The generated commands
 

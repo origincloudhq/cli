@@ -3,7 +3,7 @@
 //! - `sdk` holds the command groups generated from the API definitions,
 //!   one per service (`pvs`, `location`, ...), which call the Rust SDK;
 //! - `handler` holds the hand-written commands (`id`, `config`, `mcp`,
-//!   `completion`).
+//!   `s3`, `completion`).
 
 pub use run_cli::run;
 

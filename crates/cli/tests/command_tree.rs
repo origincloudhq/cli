@@ -156,6 +156,9 @@ fn it_lists_every_visible_command_and_its_flags() {
     for hand_written in [
         &["mcp", "install"][..],
         &["mcp", "uninstall"],
+        &["s3", "cp"],
+        &["s3", "ls"],
+        &["s3", "rm"],
         &["skill", "install"],
         &["skill", "list"],
         &["skill", "update"],

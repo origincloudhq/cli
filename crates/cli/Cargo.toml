@@ -57,11 +57,18 @@ toml_edit = "0.22"
 # `origin skill install` marks the skills it writes with their digest.
 sha2 = "0.10"
 http.workspace = true
+# `origin s3` talks to the S3 endpoint itself: its XML answers, the escaping
+# of keys, and the parts it uploads.
+roxmltree = "0.21"
+percent-encoding = "2"
+bytes = "1"
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+# `fs` and `io-std`: `origin s3 cp` streams files and standard input and
+# output.
+tokio = { workspace = true, features = ["fs", "io-std"] }
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
