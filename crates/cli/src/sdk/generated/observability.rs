@@ -24,6 +24,12 @@ pub enum Commands {
     )]
     QueryTimeSeries(QueryTimeSeriesArgs),
     #[command(
+        name = "query-top-time-series",
+        about = "Returns a project's busiest resources of one kind for a metric, each with its time series, and the project's total, such as the 5 instances that used the most CPU time and the CPU time of all its instances",
+        long_about = "Returns a project's busiest resources of one kind for a metric, each with its time series, and the project's total, such as the 5 instances that used the most CPU time and the CPU time of all its instances. The resources are ranked by the metric's increase over the whole window, highest first. The kinds are compute instances, network interfaces and volumes: the metric's kind. Needs `observability.metric.get` on the project; holding it on some of the project's resources isn't enough.\n\nOnly the series that name their resource by its full name are read: the values collected before resources were named that way aren't ranked or summed.\n\nA query is limited in what it costs, as `QueryTimeSeries` is, and counts against the same limits as one query: its points, the window's length divided by `--period`, rounded down, for each ranked series and for the total, `--limit` + 1 series in all, are at most 11,000. Each query answered is billed as one request, however many series it returns; a refused one isn't."
+    )]
+    QueryTopTimeSeries(QueryTopTimeSeriesArgs),
+    #[command(
         name = "list-metric-descriptors",
         about = "Lists the metrics a project can query, each with its units, the resource types it can be queried on and the statistics it can be read with, in a fixed order",
         long_about = "Lists the metrics a project can query, each with its units, the resource types it can be queried on and the statistics it can be read with, in a fixed order. Needs `observability.metric.list` on the project. Every project lists the same metrics today. A listing isn't billed."
@@ -37,6 +43,7 @@ pub async fn run(
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     match command {
         Commands::QueryTimeSeries(args) => query_time_series(ctx, args).await,
+        Commands::QueryTopTimeSeries(args) => query_top_time_series(ctx, args).await,
         Commands::ListMetricDescriptors(args) => list_metric_descriptors(ctx, args).await,
     }
 }
@@ -102,8 +109,8 @@ pub struct QueryTimeSeriesArgs {
     ///
     /// Each label is one every metric asked has, given once, with one of its
     /// values: a bucket's `requests` have `operation_class` (`read`, `write`,
-    /// `list` or `delete`) and `status_class` (`2xx`, `3xx`, `4xx` or `5xx`),
-    /// its `received_bytes` and `sent_bytes` have `network` (`internet` or
+    /// `list` or `delete`), `status_class` (`2xx`, `3xx`, `4xx` or `5xx`) and
+    /// `answered_by` (`storage` or `gateway`), its `received_bytes` and `sent_bytes` have `network` (`internet` or
     /// `platform`), and no other metric has labels. A label a metric asked
     /// doesn't have, a value it doesn't take, a label given twice or an entry
     /// without `=` is refused with `INVALID_ARGUMENT`, naming the label and the
@@ -190,6 +197,101 @@ async fn call_query_time_series(
 > {
     ::origincloud_observability::v1beta1::MetricClient::new(client.sdk())
         .query_time_series(request)
+        .await
+}
+/// The flags of `query-top-time-series`.
+#[derive(clap::Args, Debug)]
+pub struct QueryTopTimeSeriesArgs {
+    /// The project whose resources to rank, `projects/{project}`.
+    ///
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
+    #[arg(long = "parent", value_name = "NAME")]
+    pub parent: String,
+    /// The metric to rank the resources by, such as
+    /// `compute.origincloudapis.eu/instance/cpu_seconds`. Its kind is the kind
+    /// of resource ranked: a compute instance's, a network interface's or a
+    /// volume's metric. A metric of another kind, or a name that isn't a
+    /// metric, is refused with `INVALID_ARGUMENT`.
+    #[arg(long = "metric")]
+    pub metric: String,
+    /// The start of the window, as in QueryTimeSeries.
+    ///
+    /// As RFC 3339, such as `2026-11-01T12:00:00Z`.
+    #[arg(
+        long = "start-time",
+        value_name = "TIME",
+        value_parser = timestamp,
+        required = true
+    )]
+    pub start_time: ::origincloud_core::protobuf::Timestamp,
+    /// The end of the window, at least one `--period` after `--start-time`, as in
+    /// QueryTimeSeries. The resources are ranked by their values up to it.
+    ///
+    /// As RFC 3339, such as `2026-11-01T12:00:00Z`.
+    #[arg(
+        long = "end-time",
+        value_name = "TIME",
+        value_parser = timestamp,
+        required = true
+    )]
+    pub end_time: ::origincloud_core::protobuf::Timestamp,
+    /// The length of each period, in whole seconds, as in QueryTimeSeries.
+    ///
+    /// Such as `30s`, `1m`, `12h` or `7d`.
+    #[arg(
+        long = "period",
+        value_name = "DURATION",
+        value_parser = duration,
+        required = true
+    )]
+    pub period: ::origincloud_core::protobuf::Duration,
+    /// How each point, and each resource's `windowValue`, is computed.
+    #[arg(long = "statistic", value_parser = ["RATE", "INCREASE"])]
+    pub statistic: String,
+    /// How many resources to return, 1 to 10; 0 means 5. A value outside 0 to
+    /// 10 is refused with `INVALID_ARGUMENT`.
+    #[arg(long = "limit")]
+    pub limit: Option<i32>,
+}
+async fn query_top_time_series(
+    ctx: &Context<'_>,
+    args: QueryTopTimeSeriesArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
+    let parent = reference(
+        &names,
+        &["projects/{project}"],
+        &["resourcemanager"],
+        "--parent",
+        args.parent.as_str(),
+    )?;
+    let request = ::origincloud_observability::v1beta1::QueryTopTimeSeriesRequest {
+        parent,
+        metric: args.metric.clone(),
+        start_time: Some(args.start_time),
+        end_time: Some(args.end_time),
+        period: Some(args.period),
+        statistic: ::origincloud_observability::v1beta1::query_time_series_request::Statistic::from_str_name(
+                &args.statistic,
+            )
+            .map_or(0, |v| v as i32),
+        limit: args.limit.unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_query_top_time_series(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.observability.v1beta1.QueryTopTimeSeriesResponse")
+}
+async fn call_query_top_time_series(
+    client: &ReadClient,
+    request: ::origincloud_observability::v1beta1::QueryTopTimeSeriesRequest,
+) -> ::core::result::Result<
+    ::origincloud_observability::v1beta1::QueryTopTimeSeriesResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_observability::v1beta1::MetricClient::new(client.sdk())
+        .query_top_time_series(request)
         .await
 }
 /// The flags of `list-metric-descriptors`.
