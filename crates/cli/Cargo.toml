@@ -33,6 +33,7 @@ origincloud-dns.workspace = true
 origincloud-sts.workspace = true
 origincloud-kms.workspace = true
 origincloud-secretmanager.workspace = true
+origincloud-objectstorage.workspace = true
 # A message field's JSON flag checks its value against the API's
 # descriptors, which the generator checks in beside the commands.
 prost-reflect = "0.16"

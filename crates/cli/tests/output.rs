@@ -678,3 +678,37 @@ c-1    Volume stuck attaching   IN_PROGRESS   p1        5d ago        3h ago
     );
     assert!(wide.contains("DESCRIPTION"), "{wide}");
 }
+
+/// Buckets are listed by what they store, which is empty, not `0`, until a
+/// bucket's first sample; a sampled bucket without objects says `0`.
+#[tokio::test(flavor = "multi_thread")]
+async fn buckets_are_listed_by_their_usage_which_is_empty_until_sampled() {
+    let buckets = format!(
+        r#"{{"buckets":[
+        {{"name":"projects/p/regions/r/buckets/exports","storedBytes":"1048576","objectCount":"3",
+         "usageUpdateTime":"{}","hmacKeyAccess":"DENIED","createTime":"{}"}},
+        {{"name":"projects/p/regions/r/buckets/empty","storedBytes":"0","objectCount":"0",
+         "usageUpdateTime":"{}","hmacKeyAccess":"ALLOWED","createTime":"{}"}},
+        {{"name":"projects/p/regions/r/buckets/new","hmacKeyAccess":"DENIED","createTime":"{}"}}]}}"#,
+        ago(3),
+        ago(120),
+        ago(3),
+        ago(120),
+        ago(5),
+    );
+    let (table, _) = tables(
+        buckets,
+        "objectstorage",
+        &["list-buckets", "--project", "p", "--region", "r"],
+    )
+    .await;
+    assert_eq!(
+        table,
+        "\
+NAME      ORIGIN:NAME   STORED BYTES   OBJECT COUNT   USAGE UPDATE TIME   HMAC KEY ACCESS   BLOCKED   CREATE TIME
+exports                 1048576        3              3h ago              DENIED            false     5d ago
+empty                   0              0              3h ago              ALLOWED           false     5d ago
+new                                                                       DENIED            false     5h ago
+"
+    );
+}

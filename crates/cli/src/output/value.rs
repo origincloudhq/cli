@@ -173,7 +173,11 @@ mod tests {
     }
 
     fn field(kind: Kind, repeated: bool) -> Field {
-        Field { kind, repeated }
+        Field {
+            kind,
+            repeated,
+            presence: false,
+        }
     }
 
     fn shown(value: Value, kind: Kind, repeated: bool, place: Place) -> String {

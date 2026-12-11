@@ -805,6 +805,13 @@ service = "compute"
 message = "VolumeAttachment"
 columns = ["name", "state", "volume", "device", "boot"]
 
+# A bucket's usage, which is what a list is mostly read for, next to its
+# name; the three are empty until the bucket's first sample.
+[[view]]
+service = "objectstorage"
+message = "Bucket"
+columns = ["name", "stored_bytes", "object_count", "usage_update_time", "hmac_key_access", "blocked", "create_time"]
+
 [[view]]
 service = "pvs"
 message = "Volume"

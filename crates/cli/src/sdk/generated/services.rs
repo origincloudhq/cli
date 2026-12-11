@@ -88,6 +88,18 @@ pub(crate) static NETWORK: Group = Group {
     regional: true,
     service: network::service,
 };
+/// `origin objectstorage`.
+#[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
+pub mod objectstorage {
+    include!("objectstorage.rs");
+}
+/// What the runtime knows of `origin objectstorage`.
+pub(crate) static OBJECTSTORAGE: Group = Group {
+    name: "objectstorage",
+    endpoint_variable: "ORIGINCLOUD_OBJECTSTORAGE_ENDPOINT",
+    regional: true,
+    service: objectstorage::service,
+};
 /// `origin observability`.
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
 pub mod observability {
@@ -185,6 +197,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &KMS,
     &LOCATION,
     &NETWORK,
+    &OBJECTSTORAGE,
     &OBSERVABILITY,
     &PVS,
     &RESOURCEMANAGER,
@@ -203,6 +216,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &KMS,
     &LOCATION,
     &NETWORK,
+    &OBJECTSTORAGE,
     &OBSERVABILITY,
     &PVS,
     &RESOURCEMANAGER,
@@ -258,9 +272,15 @@ pub enum ServiceCommands {
     )]
     Network(NetworkCli),
     #[command(
+        name = "objectstorage",
+        about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys",
+        long_about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys."
+    )]
+    Objectstorage(ObjectstorageCli),
+    #[command(
         name = "observability",
-        about = "The metrics the platform collects for a project's compute instances, health checks, volumes, network interfaces, network load balancers and Object Storage buckets: CPU time, a health check's history, network traffic, volume reads and writes, a load balancer's connections, bytes and targets' health, and a bucket's requests, traffic and stored bytes",
-        long_about = "The metrics the platform collects for a project's compute instances, health checks, volumes, network interfaces, network load balancers and Object Storage buckets: CPU time, a health check's history, network traffic, volume reads and writes, a load balancer's connections, bytes and targets' health, and a bucket's requests, traffic and stored bytes.\n\nA metric is named `{service host}/{resource type}/{counter}`, such as `network.origincloudapis.eu/network_load_balancer/new_connections`: the host of the service that owns the resource the metric describes, that resource's kind in snake_case, and what is counted. Every metric is a counter, a running total that grows while the instance runs. A query never returns the raw total: for each period of the window it asks for, it returns the counter's average per-second increase over the period (`RATE`) or its total increase (`INCREASE`). The platform collects a value for each counter every 30 seconds while the instance runs, and keeps the values for 90 days. A volume or a network interface is measured through the instance it is attached to, so it has values only while attached to a running instance.\n\nA health check's history is two counters, the seconds it was healthy and the seconds it was unhealthy: a period's `RATE` of each is the share of the period the check was in that state. A share that neither covers had no data: the check was still deciding or its result had lapsed, which shows as both rates below one, or no host probed it, such as while its instance was stopped, which shows as no point. A check's last state is never carried into a period without data.\n\nA load balancer's metrics are counted per target and listener. A load balancer, a listener or a target group is answered with the sum of its targets' series, and a target with the sum over the listeners that forward to it. A target's healthy and unhealthy seconds work like a health check's history: on a target group, a period's `RATE` is the average number of healthy (or unhealthy) targets.\n\nA bucket's metrics are answered with the sum over all its series: its requests over every operation class and status class, its traffic over both networks, each counted by every gateway that served the bucket. Its stored bytes are a counter of byte-seconds, sampled at least every 5 minutes: a period's `INCREASE` divided by 2^30 and by the period's seconds is the average GiB stored in it."
+        about = "The metrics the platform collects for a project's compute instances, health checks, volumes, network interfaces, network load balancers and Object Storage buckets, and the list of them: CPU time, a health check's history, network traffic, volume reads and writes, a load balancer's connections, bytes and targets' health, and a bucket's requests, traffic and stored bytes",
+        long_about = "The metrics the platform collects for a project's compute instances, health checks, volumes, network interfaces, network load balancers and Object Storage buckets, and the list of them: CPU time, a health check's history, network traffic, volume reads and writes, a load balancer's connections, bytes and targets' health, and a bucket's requests, traffic and stored bytes.\n\nA metric is named `{service host}/{resource type}/{counter}`, such as `network.origincloudapis.eu/network_load_balancer/new_connections`: the host of the service that owns the resource the metric describes, that resource's kind in snake_case, and what is counted. Every metric is a counter, a running total that grows while the instance runs. A query never returns the raw total: for each period of the window it asks for, it returns the counter's average per-second increase over the period (`RATE`) or its total increase (`INCREASE`), and each series names the unit its values are in for the statistic asked, such as `bytes/s` under `RATE` and `bytes` under `INCREASE`. The platform collects a value for each counter every 30 seconds while the instance runs, and keeps the values for 90 days. A volume or a network interface is measured through the instance it is attached to, so it has values only while attached to a running instance.\n\nA health check's history is two counters, the seconds it was healthy and the seconds it was unhealthy: a period's `RATE` of each is the share of the period the check was in that state. A share that neither covers had no data: the check was still deciding or its result had lapsed, which shows as both rates below one, or no host probed it, such as while its instance was stopped, which shows as no point. A check's last state is never carried into a period without data.\n\nA load balancer's metrics are counted per target and listener. A load balancer, a listener or a target group is answered with the sum of its targets' series, and a target with the sum over the listeners that forward to it. A target's healthy and unhealthy seconds work like a health check's history: on a target group, a period's `RATE` is the average number of healthy (or unhealthy) targets.\n\nA bucket's metrics are answered with the sum over all its series: its requests over every operation class and status class, its traffic over both networks, each counted by every gateway that served the bucket. Its stored bytes are a counter of byte-seconds, sampled at least every 5 minutes: a period's `INCREASE` divided by 2^30 and by the period's seconds is the average GiB stored in it."
     )]
     Observability(ObservabilityCli),
     #[command(
@@ -406,6 +426,21 @@ pub struct NetworkCli {
     #[command(subcommand)]
     pub command: network::Commands,
 }
+/// `origin objectstorage`: its options, and the command.
+#[derive(clap::Args, Debug)]
+pub struct ObjectstorageCli {
+    /// Base URL to send the calls to, such as a test server's, instead of the service's own host: `https://objectstorage.origincloudapis.eu`, or `https://objectstorage.{region}.origincloudapis.eu` when the profile names a `region`. It must be `https://`, or `http://` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    #[arg(
+        long,
+        value_name = "URL",
+        env = "ORIGINCLOUD_OBJECTSTORAGE_ENDPOINT",
+        global = true,
+        help_heading = "Global options"
+    )]
+    pub endpoint: Option<String>,
+    #[command(subcommand)]
+    pub command: objectstorage::Commands,
+}
 /// `origin observability`: its options, and the command.
 #[derive(clap::Args, Debug)]
 pub struct ObservabilityCli {
@@ -545,6 +580,10 @@ pub async fn run(
         ServiceCommands::Network(cli) => {
             let ctx = Context::new(profile, &NETWORK, cli.endpoint.as_deref())?;
             network::run(&ctx, cli.command).await
+        }
+        ServiceCommands::Objectstorage(cli) => {
+            let ctx = Context::new(profile, &OBJECTSTORAGE, cli.endpoint.as_deref())?;
+            objectstorage::run(&ctx, cli.command).await
         }
         ServiceCommands::Observability(cli) => {
             let ctx = Context::new(profile, &OBSERVABILITY, cli.endpoint.as_deref())?;
