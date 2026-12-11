@@ -2078,6 +2078,8 @@ pub struct LaunchInstanceArgs {
     /// `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose
     /// `available` is true.
     ///
+    /// Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.
+    ///
     /// Sets `instance_type` of `--launch-template-data`; giving `instance_type` there as well is refused.
     #[arg(long = "instance-type", value_name = "NAME")]
     pub instance_type: Option<String>,
@@ -2087,6 +2089,8 @@ pub struct LaunchInstanceArgs {
     /// or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of
     /// `image` and `imageFamily`.
     ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.
+    ///
     /// Sets `image` of `--launch-template-data`; giving `image` there as well is refused.
     #[arg(long = "image", value_name = "NAME", conflicts_with = "image_family")]
     pub image: Option<String>,
@@ -2094,11 +2098,15 @@ pub struct LaunchInstanceArgs {
     /// of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and
     /// `imageFamily`.
     ///
+    /// Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.
+    ///
     /// Sets `image_family` of `--launch-template-data`; giving `image_family` there as well is refused.
     #[arg(long = "image-family", value_name = "NAME", conflicts_with = "image")]
     pub image_family: Option<String>,
     /// The full name of the key pair whose public key is installed for
     /// `loginUser`, in the launch's project.
+    ///
+    /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.
     ///
     /// Sets `key_pair` of `--launch-template-data`; giving `key_pair` there as well is refused.
     #[arg(long = "key-pair", value_name = "NAME")]
@@ -2112,6 +2120,8 @@ pub struct LaunchInstanceArgs {
     /// public addresses, a launch whose address can't be assigned ends
     /// `FAILED` with the reason.
     ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`. A resource of another scope takes its full name.
+    ///
     /// Sets `network_interfaces.spec.subnet` of `--launch-template-data`; giving `network_interfaces` there as well is refused.
     #[arg(long = "subnet", value_name = "NAME")]
     pub subnet: Option<String>,
@@ -2121,6 +2131,8 @@ pub struct LaunchInstanceArgs {
     /// the VPC's default security group when it has one, and none when it
     /// has none: an interface in no security group admits and sends nothing
     /// but address resolution and replies to its own traffic.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`. A resource of another scope takes its full name.
     ///
     /// Sets `network_interfaces.spec.security_groups` of `--launch-template-data`; giving `network_interfaces` there as well is refused.
     #[arg(long = "security-group", value_name = "NAME")]
@@ -2235,37 +2247,99 @@ async fn launch_instance(
                     flag: "--instance-type",
                     path: "instanceType",
                     list: false,
-                    values: args.instance_type.iter().cloned().collect(),
+                    values: args
+                        .instance_type
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &["instanceTypes/{instance_type}"],
+                            &["compute"],
+                            "--instance-type",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--image",
                     path: "image",
                     list: false,
-                    values: args.image.iter().cloned().collect(),
+                    values: args
+                        .image
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &["projects/{project}/zones/{zone}/images/{image}"],
+                            &["compute"],
+                            "--image",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--image-family",
                     path: "imageFamily",
                     list: false,
-                    values: args.image_family.iter().cloned().collect(),
+                    values: args
+                        .image_family
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &["imageFamilies/{image_family}"],
+                            &["compute"],
+                            "--image-family",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--key-pair",
                     path: "keyPair",
                     list: false,
-                    values: args.key_pair.iter().cloned().collect(),
+                    values: args
+                        .key_pair
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &["projects/{project}/keyPairs/{key_pair}"],
+                            &["compute"],
+                            "--key-pair",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--subnet",
                     path: "networkInterfaces.0.spec.subnet",
                     list: false,
-                    values: args.subnet.iter().cloned().collect(),
+                    values: args
+                        .subnet
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &["projects/{project}/zones/{zone}/subnets/{subnet}"],
+                            &["network"],
+                            "--subnet",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--security-group",
                     path: "networkInterfaces.0.spec.securityGroups",
                     list: true,
-                    values: args.security_group.clone(),
+                    values: args
+                        .security_group
+                        .iter()
+                        .map(|v| shortcut_reference(
+                            &names,
+                            &[
+                                "projects/{project}/regions/{region}/securityGroups/{security_group}",
+                            ],
+                            &["network"],
+                            "--security-group",
+                            v,
+                        ))
+                        .collect::<::anyhow::Result<Vec<_>>>()?,
                 },
                 Shortcut {
                     flag: "--user-data",
@@ -4970,6 +5044,6 @@ fn parse_local_disk(
 }
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    json_arg, key_enum, key_scalar, key_values, required_keys, unknown_key,
-    with_shortcuts, JsonArg, Keyed, Shortcut,
+    json_arg, key_enum, key_scalar, key_values, required_keys, shortcut_reference,
+    unknown_key, with_shortcuts, JsonArg, Keyed, Shortcut,
 };

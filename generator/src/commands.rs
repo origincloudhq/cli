@@ -462,6 +462,7 @@ pub fn generate(
         "notice_replaced",
         "notice_reset",
         "required_keys",
+        "shortcut_reference",
         "timestamp",
         "unique",
         "unknown_key",
@@ -4214,18 +4215,22 @@ fn shortcut_flags(
         }
         let list = leaf.is_list();
         let ident = ident(&entry.flag.replace('-', "_"));
-        let vocabulary = b.vocabulary.clone();
+        let mut doc = docs::help(
+            &comment(&leaf),
+            &Vocabulary {
+                flags: &b.vocabulary,
+                fields: &cx.fields,
+            },
+        );
+        // A reference takes what the field's key of the message's
+        // `KEY=VALUE,...` form takes, and says so as that key does.
+        let resource = referenced(cx, &leaf);
+        if let Some(resource) = &resource {
+            doc = reference_doc(&doc, resource);
+        }
         let doc = format!(
-            "{}\n\nSets `{}` of `{source}`; giving `{}` there as well is refused.",
-            docs::help(
-                &comment(&leaf),
-                &Vocabulary {
-                    flags: &vocabulary,
-                    fields: &cx.fields
-                },
-            ),
-            entry.path,
-            steps[0]
+            "{doc}\n\nSets `{}` of `{source}`; giving `{}` there as well is refused.",
+            entry.path, steps[0]
         );
         let mut attrs = vec![format!("value_name = {:?}", "NAME")];
         for other in &entry.conflicts_with {
@@ -4243,10 +4248,17 @@ fn shortcut_flags(
             .to_owned(),
             attrs,
         })?;
-        let values = if list {
-            format!("args.{ident}.clone()")
-        } else {
-            format!("args.{ident}.iter().cloned().collect()")
+        let values = match &resource {
+            Some(resource) => {
+                // `shortcut_reference`: the runtime's `reference`, for a
+                // value that isn't a full name.
+                let call = reference_call(resource, &format!("--{}", entry.flag), "v");
+                format!(
+                    "args.{ident}.iter().map(|v| shortcut_{call}).collect::<::anyhow::Result<Vec<_>>>()?"
+                )
+            }
+            None if list => format!("args.{ident}.clone()"),
+            None => format!("args.{ident}.iter().cloned().collect()"),
         };
         uses.push(format!(
             "Shortcut {{ flag: \"--{}\", path: {:?}, list: {list}, values: {values} }}",
