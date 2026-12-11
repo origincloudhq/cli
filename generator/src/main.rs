@@ -1351,6 +1351,61 @@ mod tests {
         }
     "#;
 
+    const DOCKS: &str = r#"
+        syntax = "proto3";
+        package origincloud.dock.v1;
+        import "google/api/annotations.proto";
+        import "google/api/resource.proto";
+        // Docks.
+        service DockService {
+          // Moors a boat.
+          rpc Moor(MoorRequest) returns (MoorRequest) {
+            option (google.api.http) = {post: "/v1/boats" body: "*"};
+          }
+        }
+        message Rope {
+          option (google.api.resource) = { type: "dock.origincloudapis.eu/Rope" pattern: "projects/{project}/ropes/{rope}" };
+          string name = 1;
+        }
+        message Berth {
+          // The rope to tie it with.
+          string rope = 1 [(google.api.resource_reference).type = "dock.origincloudapis.eu/Rope"];
+          repeated string spares = 2 [(google.api.resource_reference).type = "dock.origincloudapis.eu/Rope"];
+          string label = 3;
+        }
+        message MoorRequest {
+          Berth berth = 1;
+        }
+    "#;
+
+    /// A shortcut flag of a reference completes what its field's key does,
+    /// and says so; one of another string sends its value as given.
+    #[test]
+    fn a_shortcut_flag_of_a_reference_completes_it() {
+        let dir = api("dock/v1/dock.proto", DOCKS);
+        let shortcuts: String = [("rope", "rope"), ("spare", "spares"), ("label", "label")]
+            .map(|(flag, path)| {
+                format!(
+                    "[[shortcut]]\nservice = \"dock\"\nmethod = \"Moor\"\nfield = \"berth\"\n\
+                     flag = {flag:?}\npath = {path:?}\n"
+                )
+            })
+            .concat();
+        let policy = toml::from_str(&shortcuts).unwrap();
+        let files = generated_with(&[dir.path()], &policy).unwrap();
+        let flat: String = file(&files, "dock.rs").split_whitespace().collect();
+        for expected in [
+            ".rope.iter().map(|v|shortcut_reference(&names,&[\"projects/{project}/ropes/{rope}\"],&[\"dock\"],\"--rope\",v",
+            ".spare.iter().map(|v|shortcut_reference(&names,&[\"projects/{project}/ropes/{rope}\"],&[\"dock\"],\"--spare\",v",
+            "values:args.label.iter().cloned().collect()",
+            "letnames=ctx.names(",
+        ] {
+            assert!(flat.contains(expected), "no {expected:?} in:\n{flat}");
+        }
+        let help = "///Itsid,completedfromtheprofile'sdefaults,oritsfullname,";
+        assert_eq!(flat.matches(help).count(), 2, "{flat}");
+    }
+
     fn also_names(field: &str, resource: &str) -> policy::Policy {
         toml::from_str(&format!(
             "[[also_names]]\nfield = {field:?}\nresource = {resource:?}\nwhy = \"the test\"\n"

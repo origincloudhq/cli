@@ -468,6 +468,24 @@ pub fn reference(
     Ok(format!("//{service}.{DOMAIN}/{relative}"))
 }
 
+/// The value a shortcut flag, `source`, puts into its message's field, a
+/// reference: [`reference`]'s name for an id or a relative name. A full name
+/// goes in as given, to be checked with the message as its JSON is, since a
+/// field may name a resource of a type its reference doesn't declare, as an
+/// image does a public one.
+pub fn shortcut_reference(
+    names: &Names,
+    patterns: &[&str],
+    services: &[&str],
+    source: &str,
+    value: &str,
+) -> anyhow::Result<String> {
+    if value.starts_with("//") {
+        return Ok(value.to_owned());
+    }
+    reference(names, patterns, services, source, value)
+}
+
 /// The relative name of `pattern` whose last part is the id `id`, the others
 /// from `names`, with `version` after it.
 fn compose_reference(

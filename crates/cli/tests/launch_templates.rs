@@ -338,8 +338,8 @@ async fn launch_instance_flags_build_the_recipe() {
 
     let before = server.requests().len();
     // The recipe's own key for the same field, or the interfaces it lists,
-    // is refused, and so are an image and a family together, a name that
-    // isn't a full name, and a security group that is another type's.
+    // is refused, and so are an image and a family together, and a relative
+    // name of a resource with parents.
     let description = failure(
         &launch(&[
             "--launch-template-data",
@@ -371,7 +371,96 @@ async fn launch_instance_flags_build_the_recipe() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("cannot be used with"), "{stderr}");
-    let description = failure(&launch(&["--subnet", "web"]).await);
-    assert!(description.contains("subnet"), "{description}");
+    let description = failure(&launch(&["--subnet", "projects/p/zones/z/subnets/web"]).await);
+    assert!(
+        description.contains("--subnet") && description.contains("is a relative name"),
+        "{description}"
+    );
     assert_eq!(server.requests().len(), before);
+}
+
+/// A shortcut flag completes an id, and a catalog entry's relative name, as
+/// its field's key of `--launch-template-data` does; a full name, a public
+/// image's among them, goes as given.
+#[tokio::test(flavor = "multi_thread")]
+async fn launch_instance_flags_complete_ids() {
+    let server = recording(|_| Response::json(OPERATION)).await;
+    let public = "//compute.origincloudapis.eu/zones/eu-central1-az1/images/img-pub";
+    let cases: [(&[&str], Value); 9] = [
+        (
+            &["--instance-type", "gp1.core.2"],
+            json!({"instanceType": TYPE}),
+        ),
+        (
+            &["--instance-type", "instanceTypes/gp1.core.2"],
+            json!({"instanceType": TYPE}),
+        ),
+        (
+            &["--image-family", "debian-12"],
+            json!({"imageFamily": FAMILY}),
+        ),
+        (
+            &["--image", "img-abc"],
+            json!({"image": "//compute.origincloudapis.eu/projects/p1/zones/eu-central1-az1/images/img-abc"}),
+        ),
+        (&["--image", public], json!({"image": public})),
+        (
+            &["--key-pair", "kp-abc"],
+            json!({"keyPair": "//compute.origincloudapis.eu/projects/p1/keyPairs/kp-abc"}),
+        ),
+        (&["--key-pair", KEY_PAIR], json!({"keyPair": KEY_PAIR})),
+        (
+            &["--subnet", "net-abc"],
+            json!({"networkInterfaces": [{"spec": {
+                "subnet": "//network.origincloudapis.eu/projects/p1/zones/eu-central1-az1/subnets/net-abc",
+            }}]}),
+        ),
+        (
+            &["--security-group", "sg-abc", "--security-group", GROUP],
+            json!({"networkInterfaces": [{"spec": {"securityGroups": [
+                "//network.origincloudapis.eu/projects/p1/regions/eu-central1/securityGroups/sg-abc",
+                GROUP,
+            ]}}]}),
+        ),
+    ];
+    for (i, (flags, recipe)) in cases.into_iter().enumerate() {
+        let mut args = vec![
+            "launch-instance",
+            "--project",
+            "p1",
+            "--zone",
+            "eu-central1-az1",
+            "--no-wait",
+        ];
+        args.extend(flags);
+        success(&server.run("compute", &args).await);
+        assert_eq!(
+            sent(&server.requests()[i])["launchTemplateData"],
+            recipe,
+            "{flags:?}"
+        );
+    }
+}
+
+/// Without a project to complete an id with, a shortcut flag is refused as
+/// its field's key is, and nothing is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn launch_instance_flags_need_the_scope_of_an_id() {
+    let server = recording(|_| Response::json(OPERATION)).await;
+    let mut refusals = Vec::new();
+    for flags in [
+        ["--key-pair", "kp-abc"],
+        ["--launch-template-data", "key_pair=kp-abc"],
+    ] {
+        let mut args = vec!["launch-instance", "--zone", "eu-central1-az1"];
+        args.extend(flags);
+        refusals.push(failure(&server.run("compute", &args).await));
+    }
+    assert!(
+        refusals[0].contains("--project is required"),
+        "{}",
+        refusals[0]
+    );
+    assert_eq!(refusals[0], refusals[1]);
+    assert!(server.requests().is_empty());
 }
