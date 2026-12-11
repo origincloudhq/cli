@@ -2,8 +2,8 @@
 
 `origin` is the command-line interface for [Origin Cloud](https://origincloud.eu):
 log in, then manage organisations, projects, access, instances, networks and
-volumes, list, copy and delete the objects of Object Storage, and look up
-regions and zones, from a terminal or a script. A command prints a table, or
+volumes, manage the buckets of Object Storage and list, copy and delete their
+objects, and look up regions and zones, from a terminal or a script. A command prints a table, or
 JSON with `-o json`.
 
 ## Install
@@ -83,6 +83,7 @@ origin id login --oidc-token-file t  # or as a service account, with your identi
 origin resourcemanager list-organizations
 origin location list-zones
 origin pvs list-volumes --project my-project-123 --zone eu-central1-az1
+origin objectstorage list-buckets --project my-project-123 --region eu-central1
 origin s3 ls s3://my-bucket/logs/    # the objects of Object Storage
 origin --help                        # every command group
 origin pvs create-volume --help      # every flag of a command
@@ -186,7 +187,7 @@ origin config profile
 | `output-format` | `ORIGINCLOUD_OUTPUT_FORMAT` | `table`, `wide`, `json` or `name` (see [Output](#output)); `--output` (`-o`) overrides it. |
 | `default-project` | `ORIGINCLOUD_PROJECT` | `--project` of the generated commands, such as `origin pvs`'s, when not given. |
 | `default-zone` | `ORIGINCLOUD_ZONE` | `--zone` of the generated commands, when not given; not of the lists, which list every zone without `--zone`. |
-| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms` and `secretmanager` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability`, `kms` and `secretmanager` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. `origin s3` calls the region's S3 endpoint, and needs a region (see [Objects](#objects-origin-s3)). |
+| `region` | `ORIGINCLOUD_REGION` | The region the generated commands work in: the `--region` of the `network` commands' regional resources and of the `kms`, `objectstorage` and `secretmanager` commands, when not given, and the front door the `compute`, `network`, `pvs`, `observability`, `kms`, `objectstorage` and `secretmanager` commands call, such as `pvs.{region}.origincloudapis.eu`. Without it, the region of the default zone (`eu-central1` for `eu-central1-az1`); without either, `--region` must be given, and the calls go to the regionless host, such as `pvs.origincloudapis.eu`, which serves every resource. The `location`, `resourcemanager`, `iam`, `billing`, `support`, `dns` and `sts` commands always call their regionless host. `origin s3` calls the region's S3 endpoint, and needs a region (see [Objects](#objects-origin-s3)). |
 | `credentials-file` | `ORIGINCLOUD_CREDENTIALS_FILE` | A service account key's credentials file, as `origin iam create-service-account-key --credentials-file` writes it: every command calls the API as that service account, before a CI job's token and the login session. |
 | `impersonate-service-account` | `ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT` | A service account's full name: every command acts as that account by impersonation, with the credentials found (see [Impersonating a service account](#impersonating-a-service-account)); `--impersonate-service-account` overrides it. |
 
@@ -328,6 +329,10 @@ A group per service of the API:
 - `origin billing`: billing accounts and the projects they pay for, payment
   methods, cost and usage, spend limits and the price list.
 - `origin support`: support cases and their messages.
+- `origin objectstorage`: Object Storage's regional buckets, and whether
+  each accepts HMAC keys. `get-bucket` and `list-buckets` show the bytes a
+  bucket stores and the objects it holds, as of when they were last sampled.
+  The objects themselves are [`origin s3`'s](#objects-origin-s3).
 - `origin observability`: the metrics of a project's compute instances,
   volumes and network interfaces.
 - `origin dns`: hosted zones, public or private, their record sets, and

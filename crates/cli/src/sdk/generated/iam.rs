@@ -223,8 +223,8 @@ pub enum Commands {
     GetUser(GetUserArgs),
     #[command(
         name = "lookup-user",
-        about = "Looks up the user whose account has verified an email address, and answers them with their `name` and their full name, `member`, which is how a role binding names them",
-        long_about = "Looks up the user whose account has verified an email address, and answers them with their `name` and their full name, `member`, which is how a role binding names them. Needs `iam.role.assign` on `--organization`, the permission a binding of the user needs anyway. Refused with `NOT_FOUND` when no enabled account has verified the address, and with `CONFLICT` when more than one has. The answer leaves `givenName` and `familyName` empty: only the user reads those."
+        about = "Looks up a user in one of two directions, by exactly one of `--email` and `--member`, always for `--organization`:",
+        long_about = "Looks up a user in one of two directions, by exactly one of `--email` and `--member`, always for `--organization`:\n\n- By `--email`, the address the user's account has verified: answers the user with their `name`, their full name `--member`, which is how a role binding names them, and the address. Needs `iam.role.assign` on `--organization`, the permission a binding of the user needs anyway. Refused with `NOT_FOUND` when no enabled account has verified the address, and with `CONFLICT` when more than one has. - By `--member`, the user's full name: answers the user's `name`, `--member`, `--email` and `emailVerified`, so a client can show who a role binding's member, a creator or an audit entry's subject is. Needs `iam.member.list` on `--organization`, the permission that reads its role bindings. Answered only for a user who holds an active role binding in the organization, at any of its scopes: the organization, one of its projects or one of its service accounts. Any other user is `NOT_FOUND`, worded as for an id no account has, so the answer never says whether an account exists.\n\nEither way only the email address is answered: `givenName` and `familyName` stay empty, since only the user reads those. Neither or both of `--email` and `--member` is refused with `BAD_REQUEST`."
     )]
     LookupUser(LookupUserArgs),
     #[command(
@@ -3162,13 +3162,36 @@ async fn call_get_user(
 }
 /// The flags of `lookup-user`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "key"
+        ).required(true).multiple(false).args(["email", "member"])
+    )
+)]
 pub struct LookupUserArgs {
     /// The email address the user's account has verified, matched exactly,
-    /// case aside.
+    /// case aside. Looking a user up by it needs `iam.role.assign` on
+    /// `--organization`.
+    ///
+    /// One of `--email`, `--member`: give exactly one.
     #[arg(long = "email")]
-    pub email: String,
+    pub email: Option<String>,
+    /// The user's full name, `//iam.origincloudapis.eu/users/{user}`, whose
+    /// email address to answer. Looking a user up by it needs
+    /// `iam.member.list` on `--organization`, and finds only a user who holds
+    /// an active role binding there. A service account or a service agent is
+    /// refused: their names are read with GetServiceAccount and from their
+    /// id.
+    ///
+    /// One of `--email`, `--member`: give exactly one.
+    ///
+    /// Its id or its relative name, `users/{user}`, or its full name, `//iam.origincloudapis.eu/users/{user}`.
+    #[arg(long = "member", value_name = "NAME")]
+    pub member: Option<String>,
     /// The full name of the organization the caller looks the user up for,
-    /// where it needs `iam.role.assign`:
+    /// where it needs `iam.role.assign` to look up by `--email` and
+    /// `iam.member.list` to look up by `--member`:
     /// `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
     ///
     /// Its id or its relative name, `organizations/{organization}`, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`.
@@ -3180,6 +3203,19 @@ async fn lookup_user(
     args: LookupUserArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let names = ctx.names(&[]);
+    #[allow(clippy::manual_map)]
+    let key = if let Some(value) = args.email.clone() {
+        Some(::origincloud_iam::v1beta1::lookup_user_request::Key::Email(value))
+    } else if let Some(value) = args
+        .member
+        .as_deref()
+        .map(|v| reference(&names, &["users/{user}"], &["iam"], "--member", v))
+        .transpose()?
+    {
+        Some(::origincloud_iam::v1beta1::lookup_user_request::Key::Member(value))
+    } else {
+        None
+    };
     let organization = reference(
         &names,
         &["organizations/{organization}"],
@@ -3188,7 +3224,7 @@ async fn lookup_user(
         args.organization.as_str(),
     )?;
     let request = ::origincloud_iam::v1beta1::LookupUserRequest {
-        email: args.email.clone(),
+        key,
         organization,
     };
     let client = ctx.client()?;

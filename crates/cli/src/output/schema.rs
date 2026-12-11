@@ -32,6 +32,9 @@ pub(super) enum Kind {
 pub(super) struct Field {
     pub kind: Kind,
     pub repeated: bool,
+    /// Whether leaving it out says it is unset rather than at its default:
+    /// a proto3 `optional` field, a oneof's member or a wrapper.
+    pub presence: bool,
 }
 
 impl Field {
@@ -40,6 +43,7 @@ impl Field {
             return Field {
                 kind: Kind::Map,
                 repeated: false,
+                presence: false,
             };
         }
         let kind = match field.kind() {
@@ -53,6 +57,7 @@ impl Field {
         Field {
             kind,
             repeated: field.is_list(),
+            presence: field.supports_presence(),
         }
     }
 
@@ -73,7 +78,11 @@ impl Field {
             Value::String(s) if s.starts_with("urn:") => Kind::Reference,
             _ => Kind::Text,
         };
-        Field { kind, repeated }
+        Field {
+            kind,
+            repeated,
+            presence: false,
+        }
     }
 
     /// Whether a table cell can hold it: anything but a message, or a list
@@ -84,8 +93,14 @@ impl Field {
 
     /// What a cell shows for an item that leaves the field out. The API's
     /// JSON leaves out a field at its default, so that an item without
-    /// `available` is one that isn't: its cell says `false`, not nothing.
+    /// `available` is one that isn't: its cell says `false`, not nothing. A
+    /// field with presence is sent whenever it is set, its default included,
+    /// so one left out is unset, and its cell empty: a bucket without
+    /// `storedBytes` hasn't been measured, which `0` would deny.
     pub fn left_out(&self) -> &'static str {
+        if self.presence {
+            return "";
+        }
         match (&self.kind, self.repeated) {
             (Kind::Bool, false) => "false",
             (Kind::Number, false) => "0",
@@ -186,7 +201,8 @@ mod tests {
             kind("networkInterfaces"),
             Field {
                 kind: Kind::Reference,
-                repeated: true
+                repeated: true,
+                presence: false,
             }
         );
         assert_eq!(kind("tags").kind, Kind::Map);
@@ -201,14 +217,16 @@ mod tests {
             path(&instance, &["interfaceAddresses", "ipv4Address"]),
             Some(Field {
                 kind: Kind::Text,
-                repeated: true
+                repeated: true,
+                presence: false,
             })
         );
         assert_eq!(
             path(&instance, &["bootVolume", "sizeGib"]),
             Some(Field {
                 kind: Kind::Number,
-                repeated: false
+                repeated: false,
+                presence: false,
             })
         );
         assert_eq!(path(&instance, &["bootVolume", "nothing"]), None);
@@ -220,6 +238,7 @@ mod tests {
         let plain = |kind| Field {
             kind,
             repeated: false,
+            presence: false,
         };
         assert_eq!(plain(Kind::Bool).left_out(), "false");
         assert_eq!(plain(Kind::Number).left_out(), "0");
@@ -227,7 +246,8 @@ mod tests {
         assert_eq!(
             Field {
                 kind: Kind::Number,
-                repeated: true
+                repeated: true,
+                presence: false,
             }
             .left_out(),
             ""

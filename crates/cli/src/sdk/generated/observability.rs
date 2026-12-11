@@ -19,10 +19,16 @@ use crate::output::SerializableOutput;
 pub enum Commands {
     #[command(
         name = "query-time-series",
-        about = "Returns a resource's time series for the metrics asked, one per metric, in the order asked",
-        long_about = "Returns a resource's time series for the metrics asked, one per metric, in the order asked. Needs `observability.metric.get` on the resource.\n\nA query is limited in what it costs. Its points, the window's length divided by `--period`, plus one, for each of its metrics, are at most 11,000 in all, and an organization may run 60 queries a minute and 4 at a time. A query over any of these limits is refused with `FAILED_PRECONDITION`, the same message for all three: one within the points limit succeeds when sent again a few seconds later.\n\nEach query answered is billed as one request, however many series or points it returns; a refused one isn't."
+        about = "Returns the time series of up to 20 resources for the metrics asked: one series for each resource and metric the metric may be queried on, ordered by resource as asked, then by metric as asked",
+        long_about = "Returns the time series of up to 20 resources for the metrics asked: one series for each resource and metric the metric may be queried on, ordered by resource as asked, then by metric as asked. One query can mix kinds, such as an instance with its volumes and network interfaces: a metric is answered for the resources of its kind and left out for the others. Needs `observability.metric.get` on every resource: if one is denied, the whole query is refused with `PERMISSION_DENIED`, naming the first denied resource.\n\nA query is limited in what it costs. Its points, the window's length divided by `--period`, rounded down, for each series it returns, are at most 11,000 in all, and an organization may run 60 queries a minute and 4 at a time, however many resources each names. A query over the points limit is refused with `INVALID_ARGUMENT`, naming its points and the limit: it fails the same way whenever it is sent, so ask for a longer `--period`, a shorter window, or fewer metrics or resources. A query over the rate or the concurrency limit is refused with `RESOURCE_EXHAUSTED`, HTTP 429 and the reason `RATE_LIMITED`, naming the limit: send it again after the delay its `RetryInfo` gives as `retryDelay`, and its `Retry-After` header in whole seconds.\n\nEach query answered is billed as one request, however many resources, series or points it returns; a refused one isn't."
     )]
     QueryTimeSeries(QueryTimeSeriesArgs),
+    #[command(
+        name = "list-metric-descriptors",
+        about = "Lists the metrics a project can query, each with its units, the resource types it can be queried on and the statistics it can be read with, in a fixed order",
+        long_about = "Lists the metrics a project can query, each with its units, the resource types it can be queried on and the statistics it can be read with, in a fixed order. Needs `observability.metric.list` on the project. Every project lists the same metrics today. A listing isn't billed."
+    )]
+    ListMetricDescriptors(ListMetricDescriptorsArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -31,6 +37,7 @@ pub async fn run(
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     match command {
         Commands::QueryTimeSeries(args) => query_time_series(ctx, args).await,
+        Commands::ListMetricDescriptors(args) => list_metric_descriptors(ctx, args).await,
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -45,8 +52,8 @@ pub struct QueryTimeSeriesArgs {
     /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
     #[arg(long = "project", value_name = "PROJECT")]
     pub project: Option<String>,
-    /// The full name of the resource whose metrics to return, in `--project`: an
-    /// instance,
+    /// The full names of the resources whose metrics to return, 1 to 20, each
+    /// in `--project` and none twice: an instance,
     /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`,
     /// a health check,
     /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/healthChecks/{health_check}`,
@@ -64,13 +71,18 @@ pub struct QueryTimeSeriesArgs {
     /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`,
     /// or a bucket,
     /// `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`.
-    #[arg(long = "resource")]
-    pub resource: String,
+    /// More than 20, one named twice, or one outside `--project` is refused with
+    /// `INVALID_ARGUMENT`. In REST, repeat the query parameter: `resources=…&resources=…`.
+    ///
+    /// Repeat for more.
+    #[arg(long = "resource", required = true)]
+    pub resource: Vec<String>,
     /// The metrics to return, such as
-    /// `compute.origincloudapis.eu/instance/cpu_seconds`, at least one, each
-    /// one the resource's kind may be queried on. A metric of another kind of
-    /// resource, or a name that isn't a metric, is refused with
-    /// `INVALID_ARGUMENT`.
+    /// `compute.origincloudapis.eu/instance/cpu_seconds`, at least one. Each
+    /// is answered for every resource of a kind it may be queried on and left
+    /// out for the others. A metric that may be queried on none of the
+    /// resources, or a name that isn't a metric, is refused with
+    /// `INVALID_ARGUMENT`, naming it.
     ///
     /// Repeat for more.
     #[arg(long = "metric", required = true)]
@@ -83,7 +95,27 @@ pub struct QueryTimeSeriesArgs {
         default_value = "RATE"
     )]
     pub statistic: String,
-    /// The start of the window: the first point is at it.
+    /// The label values to select, each `{label}={value}`, such as
+    /// `network=internet`: only the series carrying every one of them are
+    /// read, and each answer is still one series per resource and metric,
+    /// summed over the labels not selected. Empty selects all of them.
+    ///
+    /// Each label is one every metric asked has, given once, with one of its
+    /// values: a bucket's `requests` have `operation_class` (`read`, `write`,
+    /// `list` or `delete`) and `status_class` (`2xx`, `3xx`, `4xx` or `5xx`),
+    /// its `received_bytes` and `sent_bytes` have `network` (`internet` or
+    /// `platform`), and no other metric has labels. A label a metric asked
+    /// doesn't have, a value it doesn't take, a label given twice or an entry
+    /// without `=` is refused with `INVALID_ARGUMENT`, naming the label and the
+    /// metric. So a query that filters on `network` asks for a bucket's
+    /// traffic alone. In REST, repeat the query parameter:
+    /// `labelFilters=network=internet`.
+    ///
+    /// Repeat for more.
+    #[arg(long = "label-filter")]
+    pub label_filter: Vec<String>,
+    /// The start of the window: the first point covers the first period after
+    /// it, and ends one `--period` after it. No point covers time before it.
     ///
     /// As RFC 3339, such as `2026-11-01T12:00:00Z`. Give this or `--since`.
     #[arg(
@@ -99,15 +131,21 @@ pub struct QueryTimeSeriesArgs {
     /// Such as `1h`, `30m` or `2h30m`.
     #[arg(long = "since", value_name = "DURATION", value_parser = duration)]
     pub since: Option<::origincloud_core::protobuf::Duration>,
-    /// The end of the window, not before `--start-time`.
+    /// The end of the window, at least one `--period` after `--start-time`. The
+    /// last point ends at the last whole period's end at or before it: a
+    /// window that isn't a multiple of `--period` drops its last, partial
+    /// period.
     ///
     /// As RFC 3339, such as `2026-11-01T12:00:00Z`. Now when not given.
     #[arg(long = "end-time", value_name = "TIME", value_parser = timestamp)]
     pub end_time: Option<::origincloud_core::protobuf::Timestamp>,
-    /// The length of each period, in whole seconds, at least one: the points
-    /// are this far apart, and each covers the period that ends at it. A
-    /// value is collected every 30 seconds and a point needs two inside its
-    /// period, so a period under 60 seconds often has none.
+    /// The length of each period, in whole seconds, at least one and not
+    /// longer than the window, or the query is refused with
+    /// `INVALID_ARGUMENT`. The window has its length divided by the period,
+    /// rounded down, periods. The points are this far apart, and each covers
+    /// the period that ends at it. A value is collected every 30 seconds and a
+    /// point needs two inside its period, so a period under 60 seconds often
+    /// has none.
     ///
     /// Such as `30s`, `1m`, `12h` or `7d`. When not given, the window's length divided by 60, but at least `60s`.
     #[arg(long = "period", value_name = "DURATION", value_parser = duration)]
@@ -128,12 +166,13 @@ async fn query_time_series(
     )?;
     let request = ::origincloud_observability::v1beta1::QueryTimeSeriesRequest {
         parent,
-        resource: args.resource.clone(),
+        resources: args.resource.clone(),
         metrics: args.metric.clone(),
         statistic: ::origincloud_observability::v1beta1::query_time_series_request::Statistic::from_str_name(
                 &args.statistic,
             )
             .map_or(0, |v| v as i32),
+        label_filters: args.label_filter.clone(),
         start_time: Some(start_time),
         end_time: Some(end_time),
         period: Some(period),
@@ -151,6 +190,116 @@ async fn call_query_time_series(
 > {
     ::origincloud_observability::v1beta1::MetricClient::new(client.sdk())
         .query_time_series(request)
+        .await
+}
+/// The flags of `list-metric-descriptors`.
+#[derive(clap::Args, Debug)]
+pub struct ListMetricDescriptorsArgs {
+    /// The project whose metrics to list, `projects/{project}`.
+    ///
+    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
+    #[arg(long = "parent", value_name = "NAME")]
+    pub parent: String,
+    /// The most metrics to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it. The
+    /// other fields must be the same as in the request that returned it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+    /// Only the metrics whose name starts with this, such as
+    /// `network.origincloudapis.eu/` for a service's metrics or
+    /// `network.origincloudapis.eu/network_load_balancer/` for those named for
+    /// a resource type. Every metric when left empty. A prefix no name starts
+    /// with lists none.
+    #[arg(long = "prefix")]
+    pub prefix: Option<String>,
+    /// Only the metrics that can be queried on this resource type, written as
+    /// a descriptor's `resourceTypes` are, such as
+    /// `network.origincloudapis.eu/Target`. A metric matches when the type is
+    /// any of its `resourceTypes`, not only the one its name is typed by: a
+    /// target lists the load balancer's traffic metrics too. Every metric when
+    /// left empty. A type no metric can be queried on is refused with
+    /// `INVALID_ARGUMENT`.
+    #[arg(long = "resource-type")]
+    pub resource_type: Option<String>,
+}
+async fn list_metric_descriptors(
+    ctx: &Context<'_>,
+    args: ListMetricDescriptorsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let names = ctx.names(&[]);
+    let parent = reference(
+        &names,
+        &["projects/{project}"],
+        &["resourcemanager"],
+        "--parent",
+        args.parent.as_str(),
+    )?;
+    let request = ::origincloud_observability::v1beta1::ListMetricDescriptorsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+        prefix: args.prefix.clone().unwrap_or_default(),
+        resource_type: args.resource_type.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_metric_descriptors(&client, request)
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "metricDescriptors",
+                item: Some("origincloud.observability.v1beta1.MetricDescriptor"),
+                columns: &[],
+                parents: listed,
+                create: None,
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_metric_descriptors(&client, request.clone())
+            .await
+            .map_err(api_error)?;
+        items.extend(page.metric_descriptors);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_observability::v1beta1::ListMetricDescriptorsResponse {
+            metric_descriptors: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "metricDescriptors",
+            item: Some("origincloud.observability.v1beta1.MetricDescriptor"),
+            columns: &[],
+            parents: listed,
+            create: None,
+        },
+    )
+}
+async fn call_list_metric_descriptors(
+    client: &ReadClient,
+    request: ::origincloud_observability::v1beta1::ListMetricDescriptorsRequest,
+) -> ::core::result::Result<
+    ::origincloud_observability::v1beta1::ListMetricDescriptorsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_observability::v1beta1::MetricClient::new(client.sdk())
+        .list_metric_descriptors(request)
         .await
 }
 #[allow(unused_imports)]

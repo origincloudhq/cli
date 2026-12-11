@@ -218,8 +218,13 @@ fn the_help_names_only_flags_the_command_has() {
                 // The operation commands name the flag of the commands
                 // whose operations they read.
                 let elsewhere = named == "no-wait" && command.get_name().ends_with("-operation");
-                let has =
-                    flag(command, &named).is_some() || flag(group, &named).is_some() || elsewhere;
+                // The suffixes S3 reserves in bucket names, not flags.
+                let suffix =
+                    command.get_name() == "create-bucket" && ["ol-s3", "x-s3"].contains(&&*named);
+                let has = flag(command, &named).is_some()
+                    || flag(group, &named).is_some()
+                    || elsewhere
+                    || suffix;
                 if !has {
                     wrong.push(format!(
                         "origin {} {}: --{named}",

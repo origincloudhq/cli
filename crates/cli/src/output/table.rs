@@ -78,6 +78,7 @@ pub(super) fn columns(
             field: Field {
                 kind: Kind::Text,
                 repeated: false,
+                presence: false,
             },
         };
         if !specs.iter().any(|s| s.path == tag.path) {
@@ -121,6 +122,7 @@ fn listed(
                 .unwrap_or(Field {
                     kind: Kind::Text,
                     repeated: false,
+                    presence: false,
                 });
             Spec::new(path, field)
         })
