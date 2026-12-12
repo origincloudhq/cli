@@ -128,7 +128,7 @@ pub enum Commands {
     #[command(
         name = "update-instance",
         about = "Changes an instance's type, tags or service account",
-        long_about = "Changes an instance's type, tags or service account. A new `--instance-type` needs the instance `STOPPED`, and is refused with `FAILED_PRECONDITION` otherwise; it takes effect at the next start. A larger type is checked against the same vCPU quota a launch is. The operation is done once the instance shows the change."
+        long_about = "Changes an instance's type, tags or service account. A new `--instance-type` needs the instance `STOPPED`, and is refused with `FAILED_PRECONDITION` otherwise; it takes effect at the next start. A larger type is checked against the same vCPU quota a launch is. With the instance's `--etag`, refused with `CONFLICT` unless the instance still has it, so a change read from an older version, such as a tag map edited and written back whole, can't overwrite another writer's. The operation is done once the instance shows the change."
     )]
     UpdateInstance(UpdateInstanceArgs),
     #[command(
@@ -1888,6 +1888,14 @@ pub struct CreateInstanceArgs {
     /// Changeable at any time before the instance is terminated.
     #[arg(long = "shutdown-behavior", value_parser = ["STOP", "TERMINATE"])]
     pub shutdown_behavior: Option<String>,
+    /// The instance's version, which changes whenever its state, state
+    /// reason, type, tags, service account or shutdown behavior does. Given
+    /// to UpdateInstance, the update is refused with `CONFLICT` unless the
+    /// instance is still this version: read it again and retry with the
+    /// current one. Left empty, the update applies to whatever version the
+    /// instance has.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2010,6 +2018,7 @@ async fn create_instance(
             .as_deref()
             .and_then(::origincloud_compute::v1beta1::ShutdownBehavior::from_str_name)
             .map_or(0, |v| v as i32),
+        etag: args.etag.clone().unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_compute::v1beta1::CreateInstanceRequest {
@@ -2408,7 +2417,8 @@ async fn call_launch_instance(
             "tag",
             "no_tags",
             "service_account",
-            "shutdown_behavior"]
+            "shutdown_behavior",
+            "etag"]
         )
     )
 )]
@@ -2464,6 +2474,16 @@ pub struct UpdateInstanceArgs {
     /// Left as it is when not given.
     #[arg(long = "shutdown-behavior", value_parser = ["STOP", "TERMINATE"])]
     pub shutdown_behavior: Option<String>,
+    /// The instance's version, which changes whenever its state, state
+    /// reason, type, tags, service account or shutdown behavior does. Given
+    /// to UpdateInstance, the update is refused with `CONFLICT` unless the
+    /// instance is still this version: read it again and retry with the
+    /// current one. Left empty, the update applies to whatever version the
+    /// instance has.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the instance again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2528,6 +2548,10 @@ async fn update_instance(
             )
             .map_or(0, |v| v as i32);
         paths.push("shutdown_behavior".to_owned());
+    }
+    if let Some(value) = args.etag.clone() {
+        instance.etag = value;
+        paths.push("etag".to_owned());
     }
     let request = ::origincloud_compute::v1beta1::UpdateInstanceRequest {
         instance: Some(instance),
