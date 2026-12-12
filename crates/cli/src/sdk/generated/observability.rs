@@ -150,9 +150,10 @@ pub struct QueryTimeSeriesArgs {
     /// longer than the window, or the query is refused with
     /// `INVALID_ARGUMENT`. The window has its length divided by the period,
     /// rounded down, periods. The points are this far apart, and each covers
-    /// the period that ends at it. A value is collected every 30 seconds and a
-    /// point needs two inside its period, so a period under 60 seconds often
-    /// has none.
+    /// the period that ends at it. A value is collected every 30 seconds, so a
+    /// period under 60 seconds often holds none and has no point. A point is
+    /// the counter's exact change over its period, so a short one loses
+    /// nothing.
     ///
     /// Such as `30s`, `1m`, `12h` or `7d`. When not given, the window's length divided by 60, but at least `60s`.
     #[arg(long = "period", value_name = "DURATION", value_parser = duration)]
