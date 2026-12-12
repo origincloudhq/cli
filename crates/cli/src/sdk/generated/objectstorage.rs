@@ -47,6 +47,12 @@ pub enum Commands {
         long_about = "Switches whether a bucket accepts requests signed with an HMAC key, the static S3 credential of an `EXTERNAL` service account, and returns the bucket. A new bucket starts `DENIED`. Setting the value the bucket already has succeeds and changes nothing. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. Needs `objectstorage.bucket.set_hmac_key_access` on the bucket, a permission of its own: whoever may create, delete or write to a bucket can't switch HMAC keys on without it.\n\nAn HMAC key is the last option, for software that can sign S3 requests with nothing else: it is a static secret that works until it is deleted. Prefer an Origin token, federation or temporary credentials, and leave a bucket `DENIED` unless such software needs it."
     )]
     SetBucketHmacKeyAccess(SetBucketHmacKeyAccessArgs),
+    #[command(
+        name = "set-bucket-public-access",
+        about = "Switches whether anyone may read a bucket's objects without a credential, and returns the bucket",
+        long_about = "Switches whether anyone may read a bucket's objects without a credential, and returns the bucket. A new bucket starts `PRIVATE`. Setting the value the bucket already has succeeds and changes nothing. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. A bucket the platform blocked for abuse (`blocked`) can be made `PRIVATE`, but not `PUBLIC_READ`: refused with `FAILED_PRECONDITION`. Needs `objectstorage.bucket.set_public_access` on the bucket, a permission of its own: whoever may create, delete or write to a bucket can't publish it without it.\n\n`PUBLIC_READ` opens `GetObject` and `HeadObject` to anonymous requests, never the bucket's listing and never a write. Anything stored in the bucket is then readable by anyone who knows or guesses its key."
+    )]
+    SetBucketPublicAccess(SetBucketPublicAccessArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -60,6 +66,9 @@ pub async fn run(
         Commands::DeleteBucket(args) => delete_bucket(ctx, args).await,
         Commands::SetBucketHmacKeyAccess(args) => {
             set_bucket_hmac_key_access(ctx, args).await
+        }
+        Commands::SetBucketPublicAccess(args) => {
+            set_bucket_public_access(ctx, args).await
         }
     }
 }
@@ -460,5 +469,77 @@ async fn call_set_bucket_hmac_key_access(
 > {
     ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
         .set_bucket_hmac_key_access(request)
+        .await
+}
+/// The flags of `set-bucket-public-access`.
+#[derive(clap::Args, Debug)]
+pub struct SetBucketPublicAccessArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The bucket to switch.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+    /// `PUBLIC_READ` to let anyone read the bucket's objects without a
+    /// credential, `PRIVATE` to require one again.
+    /// `PUBLIC_ACCESS_UNSPECIFIED` is refused with `BAD_REQUEST`.
+    #[arg(long = "public-access", value_parser = ["PRIVATE", "PUBLIC_READ"])]
+    pub public_access: String,
+    /// A UUID; a repeat with the same id within a day returns the bucket as
+    /// the first request left it instead of switching it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn set_bucket_public_access(
+    ctx: &Context<'_>,
+    args: SetBucketPublicAccessArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let request = ::origincloud_objectstorage::v1beta1::SetBucketPublicAccessRequest {
+        name,
+        public_access: ::origincloud_objectstorage::v1beta1::bucket::PublicAccess::from_str_name(
+                &args.public_access,
+            )
+            .map_or(0, |v| v as i32),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_set_bucket_public_access(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.Bucket")
+}
+async fn call_set_bucket_public_access(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::SetBucketPublicAccessRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::Bucket,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .set_bucket_public_access(request)
         .await
 }
