@@ -240,6 +240,36 @@ pub enum Commands {
     )]
     DeleteLaunchTemplateVersion(DeleteLaunchTemplateVersionArgs),
     #[command(
+        name = "get-placement-group",
+        about = "Returns a placement group",
+        long_about = "Returns a placement group."
+    )]
+    GetPlacementGroup(GetPlacementGroupArgs),
+    #[command(
+        name = "list-placement-groups",
+        about = "Lists a project's placement groups in a zone, oldest first",
+        long_about = "Lists a project's placement groups in a zone, oldest first."
+    )]
+    ListPlacementGroups(ListPlacementGroupsArgs),
+    #[command(
+        name = "create-placement-group",
+        about = "Creates a placement group",
+        long_about = "Creates a placement group. Its strategy is fixed once it is created."
+    )]
+    CreatePlacementGroup(CreatePlacementGroupArgs),
+    #[command(
+        name = "update-placement-group",
+        about = "Changes a placement group's tags",
+        long_about = "Changes a placement group's tags. With the group's `--etag`, the change is refused with `CONFLICT` unless the group still has that etag."
+    )]
+    UpdatePlacementGroup(UpdatePlacementGroupArgs),
+    #[command(
+        name = "delete-placement-group",
+        about = "Deletes a placement group",
+        long_about = "Deletes a placement group."
+    )]
+    DeletePlacementGroup(DeletePlacementGroupArgs),
+    #[command(
         name = "get-public-image",
         about = "Returns a public image",
         long_about = "Returns a public image."
@@ -337,6 +367,11 @@ pub async fn run(
         Commands::DeleteLaunchTemplateVersion(args) => {
             delete_launch_template_version(ctx, args).await
         }
+        Commands::GetPlacementGroup(args) => get_placement_group(ctx, args).await,
+        Commands::ListPlacementGroups(args) => list_placement_groups(ctx, args).await,
+        Commands::CreatePlacementGroup(args) => create_placement_group(ctx, args).await,
+        Commands::UpdatePlacementGroup(args) => update_placement_group(ctx, args).await,
+        Commands::DeletePlacementGroup(args) => delete_placement_group(ctx, args).await,
         Commands::GetPublicImage(args) => get_public_image(ctx, args).await,
         Commands::ListPublicImages(args) => list_public_images(ctx, args).await,
         Commands::GetVolumeAttachment(args) => get_volume_attachment(ctx, args).await,
@@ -4132,6 +4167,419 @@ async fn call_delete_launch_template_version(
 > {
     ::origincloud_compute::v1beta1::LaunchTemplateClient::new(client.sdk())
         .delete_launch_template_version(request)
+        .await
+}
+/// The flags of `get-placement-group`.
+#[derive(clap::Args, Debug)]
+pub struct GetPlacementGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The placement group to return.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, or its relative name, `projects/{project}/zones/{zone}/placementGroups/{placement_group}`.
+    #[arg(long = "placement-group", value_name = "PLACEMENT_GROUP")]
+    pub placement_group: String,
+}
+async fn get_placement_group(
+    ctx: &Context<'_>,
+    args: GetPlacementGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            Some(args.placement_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            args.placement_group.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::GetPlacementGroupRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_placement_group(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.PlacementGroup")
+}
+async fn call_get_placement_group(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::GetPlacementGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::PlacementGroup,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::PlacementGroupClient::new(client.sdk())
+        .get_placement_group(request)
+        .await
+}
+/// The flags of `list-placement-groups`.
+#[derive(clap::Args, Debug)]
+pub struct ListPlacementGroupsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone to list, such as `eu-central1-az1`. Without it, every zone that offers the service is listed, in catalog order; the profile's `default-zone` isn't used for lists.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The most placement groups to return; the server clamps it, and 0 means
+    /// its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_placement_groups(
+    ctx: &Context<'_>,
+    args: ListPlacementGroupsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let request = ::origincloud_compute::v1beta1::ListPlacementGroupsRequest {
+        parent: String::new(),
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let paging = args.page_size.is_some() || args.page_token.is_some();
+    let parents: Vec<String> = match args.zone.as_deref() {
+        Some(_) => vec![names.name("projects/{project}/zones/{zone}") ?],
+        None => {
+            if paging {
+                anyhow::bail!(
+                    "--page-size and --page-token list one page of one zone: they need --zone"
+                );
+            }
+            names.check_without("projects/{project}/zones/{zone}", "zone")?;
+            let mut parents = Vec::new();
+            for zone in zones(ctx, "compute").await? {
+                parents
+                    .push(
+                        names
+                            .with_part("zone", &zone)
+                            .name("projects/{project}/zones/{zone}")?,
+                    );
+            }
+            parents
+        }
+    };
+    if paging {
+        let mut request = request;
+        request.parent = parents.into_iter().next().unwrap_or_default();
+        let listed = vec![request.parent.clone()];
+        let page = call_list_placement_groups(&client, request)
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "placementGroups",
+                item: Some("origincloud.compute.v1beta1.PlacementGroup"),
+                columns: &[],
+                parents: listed,
+                create: Some("origin compute create-placement-group"),
+            },
+        );
+    }
+    let mut items = Vec::new();
+    for parent in &parents {
+        let mut request = request.clone();
+        request.parent = parent.clone();
+        loop {
+            let page = call_list_placement_groups(&client, request.clone())
+                .await
+                .map_err(api_error)?;
+            items.extend(page.placement_groups);
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            request.page_token = page.next_page_token;
+        }
+    }
+    list_json(
+        &::origincloud_compute::v1beta1::ListPlacementGroupsResponse {
+            placement_groups: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "placementGroups",
+            item: Some("origincloud.compute.v1beta1.PlacementGroup"),
+            columns: &[],
+            parents,
+            create: Some("origin compute create-placement-group"),
+        },
+    )
+}
+async fn call_list_placement_groups(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::ListPlacementGroupsRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::ListPlacementGroupsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::PlacementGroupClient::new(client.sdk())
+        .list_placement_groups(request)
+        .await
+}
+/// The flags of `create-placement-group`.
+#[derive(clap::Args, Debug)]
+pub struct CreatePlacementGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// How the scheduler places the group's instances. Required on create and
+    /// fixed afterwards.
+    #[arg(long = "strategy", value_parser = ["SPREAD_HOSTS"])]
+    pub strategy: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// The placement group's version, which changes whenever its tags do.
+    /// Given to UpdatePlacementGroup, the update is refused with `CONFLICT`
+    /// unless the group is still this version: read it again and retry with
+    /// the current one. Left empty, the update applies to whatever version
+    /// the group has.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// placement group instead of creating a second one. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn create_placement_group(
+    ctx: &Context<'_>,
+    args: CreatePlacementGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = names.name("projects/{project}/zones/{zone}")?;
+    let placement_group = ::origincloud_compute::v1beta1::PlacementGroup {
+        strategy: ::origincloud_compute::v1beta1::placement_group::Strategy::from_str_name(
+                &args.strategy,
+            )
+            .map_or(0, |v| v as i32),
+        tags: tags(&args.tag),
+        etag: args.etag.clone().unwrap_or_default(),
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_compute::v1beta1::CreatePlacementGroupRequest {
+        parent,
+        placement_group: Some(placement_group),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_placement_group(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.PlacementGroup")
+}
+async fn call_create_placement_group(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::CreatePlacementGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::PlacementGroup,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::PlacementGroupClient::new(client.sdk())
+        .create_placement_group(request)
+        .await
+}
+/// The flags of `update-placement-group`.
+#[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "changes"
+        ).required(true).multiple(true).args(["tag", "no_tags", "etag"])
+    )
+)]
+pub struct UpdatePlacementGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The placement group to change.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, or its relative name, `projects/{project}/zones/{zone}/placementGroups/{placement_group}`.
+    #[arg(long = "placement-group", value_name = "PLACEMENT_GROUP")]
+    pub placement_group: String,
+    /// Labels of your own, at most 50. The `origin:name` tag is the name the
+    /// console shows.
+    ///
+    /// As KEY=VALUE; repeat for more. Replaces all of them, so give every one to keep; `--no-tags` removes them all. Left as they are when neither is given.
+    #[arg(long = "tag", value_name = "KEY=VALUE")]
+    pub tag: Vec<TagArg>,
+    /// Remove all of its tags.
+    #[arg(long = "no-tags", conflicts_with = "tag")]
+    pub no_tags: bool,
+    /// The placement group's version, which changes whenever its tags do.
+    /// Given to UpdatePlacementGroup, the update is refused with `CONFLICT`
+    /// unless the group is still this version: read it again and retry with
+    /// the current one. Left empty, the update applies to whatever version
+    /// the group has.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "etag")]
+    pub etag: Option<String>,
+    /// A UUID; a repeat with the same id returns the first request's result
+    /// instead of changing the placement group again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn update_placement_group(
+    ctx: &Context<'_>,
+    args: UpdatePlacementGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            Some(args.placement_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            args.placement_group.as_str(),
+        )?;
+    let mut placement_group = ::origincloud_compute::v1beta1::PlacementGroup {
+        name: name.clone(),
+        ..::core::default::Default::default()
+    };
+    let mut paths: Vec<String> = Vec::new();
+    if args.no_tags || !args.tag.is_empty() {
+        placement_group.tags = tags(&args.tag);
+        paths.push("tags".to_owned());
+    }
+    if let Some(value) = args.etag.clone() {
+        placement_group.etag = value;
+        paths.push("etag".to_owned());
+    }
+    let request = ::origincloud_compute::v1beta1::UpdatePlacementGroupRequest {
+        placement_group: Some(placement_group),
+        request_id: args.request_id.clone().unwrap_or_default(),
+        update_mask: Some(::origincloud_core::protobuf::FieldMask {
+            paths,
+        }),
+    };
+    let client = ctx.client()?;
+    let response = call_update_placement_group(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.PlacementGroup")
+}
+async fn call_update_placement_group(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::UpdatePlacementGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::PlacementGroup,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::PlacementGroupClient::new(client.sdk())
+        .update_placement_group(request)
+        .await
+}
+/// The flags of `delete-placement-group`.
+#[derive(clap::Args, Debug)]
+pub struct DeletePlacementGroupArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The placement group to delete.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, or its relative name, `projects/{project}/zones/{zone}/placementGroups/{placement_group}`.
+    #[arg(long = "placement-group", value_name = "PLACEMENT_GROUP")]
+    pub placement_group: String,
+    /// A UUID; a repeat with the same id deletes nothing again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_placement_group(
+    ctx: &Context<'_>,
+    args: DeletePlacementGroupArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            Some(args.placement_group.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+            &["compute"],
+            "placement-group",
+            args.placement_group.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::DeletePlacementGroupRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "placement group",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_placement_group(&client, request)
+        .await
+        .map_err(api_error)?;
+    let _ = response;
+    Ok(deleted("placement group", &deleted_name))
+}
+async fn call_delete_placement_group(
+    client: &ConfirmedClient,
+    request: ::origincloud_compute::v1beta1::DeletePlacementGroupRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::protobuf::Empty,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::PlacementGroupClient::new(client.sdk())
+        .delete_placement_group(request)
         .await
 }
 /// The flags of `get-public-image`.
