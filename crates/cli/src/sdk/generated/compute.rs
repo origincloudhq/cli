@@ -1931,6 +1931,17 @@ pub struct CreateInstanceArgs {
     /// instance has.
     #[arg(long = "etag")]
     pub etag: Option<String>,
+    /// The full name of the placement group the instance was launched into,
+    /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`:
+    /// one of the instance's project, in the instance's zone. Empty for an
+    /// instance in none. A `SPREAD_HOSTS` group's instances never share a host
+    /// while they hold one: a launch that can't be placed on a host without
+    /// another of the group's instances is refused with `RESOURCE_EXHAUSTED`,
+    /// never placed anyway. Fixed at launch.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.
+    #[arg(long = "placement-group", value_name = "NAME")]
+    pub placement_group: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2037,6 +2048,18 @@ async fn create_instance(
             items
         }
     };
+    let placement_group = match args.placement_group.as_deref() {
+        Some(v) => {
+            reference(
+                &names,
+                &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+                &["compute"],
+                "--placement-group",
+                v,
+            )?
+        }
+        None => String::new(),
+    };
     let instance = ::origincloud_compute::v1beta1::Instance {
         instance_type,
         image,
@@ -2054,6 +2077,7 @@ async fn create_instance(
             .and_then(::origincloud_compute::v1beta1::ShutdownBehavior::from_str_name)
             .map_or(0, |v| v as i32),
         etag: args.etag.clone().unwrap_or_default(),
+        placement_group,
         ..::core::default::Default::default()
     };
     let request = ::origincloud_compute::v1beta1::CreateInstanceRequest {
@@ -2092,7 +2116,7 @@ pub struct LaunchInstanceArgs {
     pub zone: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed on a host that holds no other instance of the group, and the launch is refused with `RESOURCE_EXHAUSTED`, naming the group, when no such host has room: so a group holds at most as many running instances as the zone has hosts for the instance type. Empty for an instance in none. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the instance to launch, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data_partial(
@@ -2279,6 +2303,15 @@ async fn launch_instance(
                 &["iam"],
                 "--launch-template-data service_account",
                 item.service_account.as_str(),
+            )?;
+        }
+        if !item.placement_group.is_empty() {
+            item.placement_group = reference(
+                &names,
+                &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+                &["compute"],
+                "--launch-template-data placement_group",
+                item.placement_group.as_str(),
             )?;
         }
     }
@@ -3497,7 +3530,7 @@ pub struct CreateLaunchTemplateArgs {
     pub project: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed on a host that holds no other instance of the group, and the launch is refused with `RESOURCE_EXHAUSTED`, naming the group, when no such host has room: so a group holds at most as many running instances as the zone has hosts for the instance type. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the version this shows, `version`: the default version's unless the name named another, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -3615,6 +3648,15 @@ async fn create_launch_template(
                 &["iam"],
                 "--launch-template-data service_account",
                 item.service_account.as_str(),
+            )?;
+        }
+        if !item.placement_group.is_empty() {
+            item.placement_group = reference(
+                &names,
+                &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+                &["compute"],
+                "--launch-template-data placement_group",
+                item.placement_group.as_str(),
             )?;
         }
     }
@@ -3838,7 +3880,7 @@ pub struct CreateLaunchTemplateVersionArgs {
     pub launch_template: String,
     #[arg(
         long = "launch-template-data",
-        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`, required: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization that isn't deleted. Launching with one needs `iam.service_account.act_as` on the organization as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed on a host that holds no other instance of the group, and the launch is refused with `RESOURCE_EXHAUSTED`, naming the group, when no such host has room: so a group holds at most as many running instances as the zone has hosts for the instance type. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The new version's recipe, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -3954,6 +3996,15 @@ async fn create_launch_template_version(
                 &["iam"],
                 "--launch-template-data service_account",
                 item.service_account.as_str(),
+            )?;
+        }
+        if !item.placement_group.is_empty() {
+            item.placement_group = reference(
+                &names,
+                &["projects/{project}/zones/{zone}/placementGroups/{placement_group}"],
+                &["compute"],
+                "--launch-template-data placement_group",
+                item.placement_group.as_str(),
             )?;
         }
     }
@@ -5393,6 +5444,7 @@ fn parse_launch_template_data(
                     },
                 )?;
             }
+            "placement_group" => out.placement_group = value.to_owned(),
             other => {
                 return Err(
                     unknown_key(
@@ -5405,6 +5457,7 @@ fn parse_launch_template_data(
                             "login_user",
                             "service_account",
                             "shutdown_behavior",
+                            "placement_group",
                         ],
                         &[
                             "boot_volume",
@@ -5458,6 +5511,7 @@ fn parse_launch_template_data_partial(
                     },
                 )?;
             }
+            "placement_group" => out.placement_group = value.to_owned(),
             other => {
                 return Err(
                     unknown_key(
@@ -5470,6 +5524,7 @@ fn parse_launch_template_data_partial(
                             "login_user",
                             "service_account",
                             "shutdown_behavior",
+                            "placement_group",
                         ],
                         &[
                             "boot_volume",

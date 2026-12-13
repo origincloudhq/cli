@@ -449,7 +449,7 @@ batch-7                 STARTING   c1.xlarge                      30s ago
             printed.lines().next().unwrap(),
             "NAME      ORIGIN:NAME   STATE      INSTANCE TYPE   IMAGE   IMAGE FAMILY   KEY PAIR   \
              LOGIN USER   \
-             NETWORK INTERFACES   STATE REASON   SERVICE ACCOUNT   LAUNCH TEMPLATE   SHUTDOWN BEHAVIOR   CREATE TIME"
+             NETWORK INTERFACES   STATE REASON   SERVICE ACCOUNT   LAUNCH TEMPLATE   SHUTDOWN BEHAVIOR   PLACEMENT GROUP   CREATE TIME"
         );
     }
 
