@@ -53,6 +53,12 @@ pub enum Commands {
         long_about = "Switches whether anyone may read a bucket's objects without a credential, and returns the bucket. A new bucket starts `PRIVATE`. Setting the value the bucket already has succeeds and changes nothing. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. A bucket the platform blocked for abuse (`blocked`) can be made `PRIVATE`, but not `PUBLIC_READ`: refused with `FAILED_PRECONDITION`. Needs `objectstorage.bucket.set_public_access` on the bucket, a permission of its own: whoever may create, delete or write to a bucket can't publish it without it.\n\n`PUBLIC_READ` opens `GetObject` and `HeadObject` to anonymous requests, never the bucket's listing and never a write. Anything stored in the bucket is then readable by anyone who knows or guesses its key."
     )]
     SetBucketPublicAccess(SetBucketPublicAccessArgs),
+    #[command(
+        name = "set-bucket-website",
+        about = "Sets or removes a bucket's static website, and returns the bucket",
+        long_about = "Sets or removes a bucket's static website, and returns the bucket. The site is served at the bucket's `websiteUri`, `https://{bucket}.website.{region}.origincloud.zone/`. An unset or empty `--website` removes the site; removing it from a bucket that has none succeeds and changes nothing, as does setting the configuration the bucket has already.\n\nA website is served only while the bucket is `PUBLIC_READ`: setting one on a `PRIVATE` bucket is refused with `FAILED_PRECONDITION`, \"make the bucket public first\". Making a website bucket `PRIVATE` later is allowed: the site stops being served, and its configuration is kept, so making the bucket public again serves it again. A bucket whose name has a dot can't have a website, because the website host's certificate covers one label: `FAILED_PRECONDITION`. A bucket the platform blocked for abuse (`blocked`) can have its website removed, but not set: `FAILED_PRECONDITION`. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. Needs `objectstorage.bucket.set_website` on the bucket, a permission of its own.\n\nS3's `PutBucketWebsite` and `GetBucketWebsite` aren't supported on the S3 endpoint; this method is the only way to configure a website."
+    )]
+    SetBucketWebsite(SetBucketWebsiteArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -70,6 +76,7 @@ pub async fn run(
         Commands::SetBucketPublicAccess(args) => {
             set_bucket_public_access(ctx, args).await
         }
+        Commands::SetBucketWebsite(args) => set_bucket_website(ctx, args).await,
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -543,3 +550,129 @@ async fn call_set_bucket_public_access(
         .set_bucket_public_access(request)
         .await
 }
+/// The flags of `set-bucket-website`.
+#[derive(clap::Args, Debug)]
+pub struct SetBucketWebsiteArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The bucket whose website to set or remove.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+    #[arg(
+        long = "website",
+        long_help = "The website to serve from the bucket. Unset, or with neither field set, removes the bucket's website.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`index_document`: The object name suffix served for `/` and for every path ending in `/`: `/docs/` serves the object `docs/{index_document}`. `index.html` when not given. A single name: not empty, no `/`, at most 1024 bytes.\n\n`error_document`: The key of the object served, with status 404, for a key that doesn't exist, such as `404.html`. Unset, a missing key is a plain 404. An object key with no `.` or `..` segment, at most 1024 bytes.\n\nA value with a comma in it goes through `--website-json` too.",
+        help = "The website to serve from the bucket, as KEY=VALUE pairs; sent whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_bucket_website(text, "--website-json"),
+        conflicts_with = "website_json"
+    )]
+    pub website: Option<Keyed<::origincloud_objectstorage::v1beta1::bucket::Website>>,
+    #[arg(
+        long = "website-json",
+        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. Instead of `--website`.",
+        help = "Website as JSON; sent whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_objectstorage::v1beta1::bucket::Website>(
+            text,
+            "origincloud.objectstorage.v1beta1.Bucket.Website"
+        )
+    )]
+    pub website_json: Option<
+        JsonArg<::origincloud_objectstorage::v1beta1::bucket::Website>,
+    >,
+    /// A UUID; a repeat with the same id within a day returns the bucket as
+    /// the first request left it instead of setting the website again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn set_bucket_website(
+    ctx: &Context<'_>,
+    args: SetBucketWebsiteArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let website = match args.website_json {
+        Some(json) => Some(json.0),
+        None => args.website.map(|keyed| { keyed.value }),
+    };
+    let request = ::origincloud_objectstorage::v1beta1::SetBucketWebsiteRequest {
+        name,
+        website,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_set_bucket_website(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.Bucket")
+}
+async fn call_set_bucket_website(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::SetBucketWebsiteRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::Bucket,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .set_bucket_website(request)
+        .await
+}
+/// A `::origincloud_objectstorage::v1beta1::bucket::Website` from its `KEY=VALUE,...` form; a key that is a field only the
+/// JSON form sets says so, naming `json_flag`.
+fn parse_bucket_website(
+    text: &str,
+    json_flag: &str,
+) -> ::core::result::Result<
+    Keyed<::origincloud_objectstorage::v1beta1::bucket::Website>,
+    String,
+> {
+    let pairs = key_values(text)?;
+    let mut out = <::origincloud_objectstorage::v1beta1::bucket::Website>::default();
+    for (key, value) in &pairs {
+        let value = value.as_str();
+        match key.as_str() {
+            "index_document" => out.index_document = value.to_owned(),
+            "error_document" => out.error_document = value.to_owned(),
+            other => {
+                return Err(
+                    unknown_key(
+                        other,
+                        &["index_document", "error_document"],
+                        &[],
+                        json_flag,
+                    ),
+                );
+            }
+        }
+    }
+    required_keys(&pairs, &[])?;
+    Ok(Keyed {
+        value: out,
+        given: pairs.into_iter().map(|(key, _)| key).collect(),
+    })
+}
+#[allow(unused_imports)]
+use crate::sdk::runtime::{
+    json_arg, key_values, required_keys, unknown_key, JsonArg, Keyed,
+};

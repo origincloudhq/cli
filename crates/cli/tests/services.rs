@@ -1291,19 +1291,21 @@ async fn assume_service_account_reads_the_token_from_a_file() {
     assert_eq!(server.requests().len(), 1);
 }
 
-/// A role binding is on the organization, one project or one service
-/// account, never both of the last: `--project` and `--service-account` are
-/// refused together before anything is sent, on a create as on a list,
-/// and either alone reaches the request as its full name.
+/// A role binding's parent is an organization or one project:
+/// `create-role-binding` and `list-role-bindings` take `--organization` or
+/// `--project`, by id or whole name, one and only one. The organization's
+/// list is limited to a project's bindings with `--filter-project`, which
+/// reaches the request as the project's full name. A binding no longer names
+/// its project in a field, nor is it limited to one service account:
+/// `--service-account` is refused, and a grant on one account is a binding
+/// whose `--resource` lists it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_role_binding_is_limited_to_a_project_or_a_service_account() {
+async fn a_role_binding_is_created_and_listed_under_either_parent() {
     const ACCOUNT: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1";
     const PROJECT: &str = "//resourcemanager.origincloudapis.eu/projects/p1";
-    const BINDING: &str = r#"{"name":"organizations/o/roleBindings/rb-1",
+    const BINDING: &str = r#"{"name":"projects/p1/roleBindings/rb-1",
         "member":"//iam.origincloudapis.eu/users/u-1",
-        "role":"roles/iam.service-account-token-creator",
-        "serviceAccount":"//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1",
-        "state":"ACTIVE"}"#;
+        "role":"roles/viewer","state":"ACTIVE"}"#;
     let server = recording(|request: &Received| {
         if request.method == "GET" {
             Response::json(format!(r#"{{"roleBindings":[{BINDING}]}}"#))
@@ -1314,58 +1316,173 @@ async fn a_role_binding_is_limited_to_a_project_or_a_service_account() {
     .await;
     let create = [
         "create-role-binding",
-        "--organization",
-        "o",
         "--member",
         "//iam.origincloudapis.eu/users/u-1",
         "--role",
-        "//iam.origincloudapis.eu/roles/iam.service-account-token-creator",
+        "//iam.origincloudapis.eu/roles/viewer",
     ];
-    let list = ["list-role-bindings", "--organization", "o"];
+    let list = ["list-role-bindings"];
+    let organization: &[&str] = &["--organization", "o"];
+    let project: &[&str] = &["--project", "p1"];
 
-    for args in [&create[..], &list[..]] {
-        let both = [args, &["--project", PROJECT, "--service-account", ACCOUNT]].concat();
-        let output = server.run("iam", &both).await;
+    let both = [organization, project].concat();
+    let refused: [(Vec<&str>, &str); 7] = [
+        ([&create[..], &both].concat(), "cannot be used with"),
+        ([&list[..], &both].concat(), "cannot be used with"),
+        (create.to_vec(), "required arguments were not provided"),
+        (list.to_vec(), "required arguments were not provided"),
+        (
+            [&list[..], project, &["--filter-project", "p2"]].concat(),
+            "cannot be used with",
+        ),
+        (
+            [&create[..], organization, &["--service-account", ACCOUNT]].concat(),
+            "unexpected argument",
+        ),
+        (
+            [&list[..], organization, &["--service-account", ACCOUNT]].concat(),
+            "unexpected argument",
+        ),
+    ];
+    for (args, why) in refused {
+        let output = server.run("iam", &args).await;
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2), "{both:?}: {stderr}");
-        assert!(stderr.contains("cannot be used with"), "{stderr}");
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(stderr.contains(why), "{args:?}: {stderr}");
     }
     assert!(server.requests().is_empty());
 
-    success(
-        &server
-            .run(
-                "iam",
-                &[&create[..], &["--service-account", ACCOUNT]].concat(),
-            )
-            .await,
-    );
-    let printed = success(
-        &server
-            .run(
-                "iam",
-                &[&list[..], &["--service-account", ACCOUNT]].concat(),
-            )
-            .await,
-    );
-    assert_eq!(printed["roleBindings"][0]["serviceAccount"], ACCOUNT);
+    for args in [
+        [&create[..], project].concat(),
+        [&create[..], &["--project", PROJECT]].concat(),
+        [&create[..], organization].concat(),
+        [&list[..], project].concat(),
+        [&list[..], organization, &["--filter-project", "p1"]].concat(),
+    ] {
+        success(&server.run("iam", &args).await);
+    }
     let requests = server.requests();
+    let paths: Vec<(&str, &str)> = requests
+        .iter()
+        .map(|r| (r.method.as_str(), r.path.as_str()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("POST", "/v1beta1/projects/p1/roleBindings"),
+            ("POST", "/v1beta1/projects/p1/roleBindings"),
+            ("POST", "/v1beta1/organizations/o/roleBindings"),
+            ("GET", "/v1beta1/projects/p1/roleBindings"),
+            ("GET", "/v1beta1/organizations/o/roleBindings"),
+        ]
+    );
     let sent: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert_eq!(sent["serviceAccount"], ACCOUNT);
     assert!(sent.get("project").is_none(), "{sent}");
-    assert_eq!(requests[1].query_values("serviceAccount"), [ACCOUNT]);
+    assert!(requests[3].query_values("project").is_empty());
+    assert_eq!(requests[4].query_values("project"), [PROJECT]);
+}
+
+/// `get-`, `update-` and `delete-role-binding` act on a binding by its name,
+/// under either parent, relative or full.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_binding_is_reached_by_its_name_under_either_parent() {
+    let server = recording(|request: &Received| {
+        if request.method == "DELETE" {
+            Response::json("{}")
+        } else {
+            Response::json(r#"{"name":"projects/p1/roleBindings/rb-1","state":"ACTIVE"}"#)
+        }
+    })
+    .await;
+    for name in [
+        "organizations/o/roleBindings/rb-1",
+        "projects/p1/roleBindings/rb-1",
+    ] {
+        let full = format!("//iam.origincloudapis.eu/{name}");
+        for given in [name, full.as_str()] {
+            let before = server.requests().len();
+            for args in [
+                &["get-role-binding", "--role-binding", given][..],
+                &[
+                    "update-role-binding",
+                    "--role-binding",
+                    given,
+                    "--no-resources",
+                ],
+                &["delete-role-binding", "--role-binding", given, "--yes"],
+            ] {
+                success(&server.run("iam", args).await);
+            }
+            let requests = server.requests().split_off(before);
+            let sent: Vec<(&str, &str)> = requests
+                .iter()
+                .map(|r| (r.method.as_str(), r.path.as_str()))
+                .collect();
+            let path = format!("/v1beta1/{name}");
+            assert_eq!(
+                sent,
+                [
+                    ("GET", path.as_str()),
+                    ("PATCH", path.as_str()),
+                    ("DELETE", path.as_str())
+                ],
+                "{given}"
+            );
+        }
+    }
+}
+
+/// Roles and service accounts are an organization's or a project's too, so
+/// their creates and lists take either parent; the predefined roles are
+/// listed with neither.
+#[tokio::test(flavor = "multi_thread")]
+async fn roles_and_service_accounts_are_created_and_listed_under_either_parent() {
+    let server = recording(|_| Response::json("{}")).await;
+    let cases: [(&[&str], &str); 7] = [
+        (&["list-roles"], "/v1beta1/roles"),
+        (
+            &["list-roles", "--organization", "o"],
+            "/v1beta1/organizations/o/roles",
+        ),
+        (
+            &["list-roles", "--project", "p1"],
+            "/v1beta1/projects/p1/roles",
+        ),
+        (
+            &["create-role", "--role-id", "deployer", "--project", "p1"],
+            "/v1beta1/projects/p1/roles",
+        ),
+        (
+            &[
+                "create-role",
+                "--role-id",
+                "deployer",
+                "--organization",
+                "o",
+            ],
+            "/v1beta1/organizations/o/roles",
+        ),
+        (
+            &["list-service-accounts", "--project", "p1"],
+            "/v1beta1/projects/p1/serviceAccounts",
+        ),
+        (
+            &["list-service-accounts", "--organization", "o"],
+            "/v1beta1/organizations/o/serviceAccounts",
+        ),
+    ];
+    for (args, path) in cases {
+        success(&server.run("iam", args).await);
+        assert_eq!(server.requests().last().unwrap().path, path, "{args:?}");
+    }
 }
 
 /// A role binding can be limited to a list of resources: `--resource`,
 /// repeated, reaches a create's body as `resources`, in the order given; on
 /// a list it filters by one resource, and `test-iam-permissions` asks about
-/// one with `--full-resource-name`. A binding on one service account lists
-/// none: `--resource` and `--service-account` are refused together on a
-/// create before anything is sent.
+/// one with `--full-resource-name`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_role_binding_is_limited_to_a_list_of_resources() {
-    const ACCOUNT: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1";
-    const PROJECT: &str = "//resourcemanager.origincloudapis.eu/projects/p1";
     const DB: &str =
         "//secretmanager.origincloudapis.eu/projects/p1/regions/eu-central1/secrets/billing-db";
     const STRIPE: &str =
@@ -1373,7 +1490,7 @@ async fn a_role_binding_is_limited_to_a_list_of_resources() {
     let binding = format!(
         r#"{{"name":"organizations/o/roleBindings/rb-1",
         "member":"//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-2",
-        "role":"roles/secretmanager.secretAccessor","project":"projects/p1",
+        "role":"roles/secretmanager.secretAccessor",
         "resources":["{DB}","{STRIPE}"],"state":"ACTIVE"}}"#
     );
     let server = recording(move |request: &Received| {
@@ -1396,26 +1513,11 @@ async fn a_role_binding_is_limited_to_a_list_of_resources() {
         "//iam.origincloudapis.eu/roles/secretmanager.secretAccessor",
     ];
 
-    let both = [
-        &create[..],
-        &["--service-account", ACCOUNT, "--resource", DB],
-    ]
-    .concat();
-    let output = server.run("iam", &both).await;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(2), "{stderr}");
-    assert!(stderr.contains("cannot be used with"), "{stderr}");
-    assert!(server.requests().is_empty());
-
     let created = success(
         &server
             .run(
                 "iam",
-                &[
-                    &create[..],
-                    &["--project", PROJECT, "--resource", DB, "--resource", STRIPE],
-                ]
-                .concat(),
+                &[&create[..], &["--resource", DB, "--resource", STRIPE]].concat(),
             )
             .await,
     );
@@ -1456,7 +1558,7 @@ async fn a_role_binding_is_limited_to_a_list_of_resources() {
     let requests = server.requests();
     let sent: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(sent["resources"], serde_json::json!([DB, STRIPE]));
-    assert_eq!(sent["project"], PROJECT);
+    assert!(sent.get("project").is_none(), "{sent}");
     assert_eq!(requests[1].query_values("resource"), [DB]);
     let asked: serde_json::Value = serde_json::from_slice(&requests[2].body).unwrap();
     assert_eq!(asked["fullResourceName"], DB, "{asked}");

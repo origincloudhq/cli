@@ -427,6 +427,23 @@ fn every_table_entry_names_a_method_and_a_field() {
             view.message
         );
         for column in &view.columns {
+            // `name:project`, a part of the message's own name.
+            if let Some((field, part)) = column.split_once(':') {
+                let pattern = format!("{{{part}}}");
+                let declared = extension(&pool, &message.options(), "google.api.resource")
+                    .and_then(|r| Some(r.get_field_by_name("pattern")?.as_list()?.to_vec()))
+                    .unwrap_or_default();
+                assert!(
+                    field == "name"
+                        && declared
+                            .iter()
+                            .any(|p| p.as_str().is_some_and(|p| p.contains(&pattern))),
+                    "commands.toml's view of {} {} names {column}, which its name doesn't have",
+                    view.service,
+                    view.message
+                );
+                continue;
+            }
             let mut current = message.clone();
             let mut parts = column.split('.').peekable();
             while let Some(part) = parts.next() {

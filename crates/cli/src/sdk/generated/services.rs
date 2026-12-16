@@ -64,6 +64,18 @@ pub(crate) static KMS: Group = Group {
     regional: true,
     service: kms::service,
 };
+/// `origin kubernetes`.
+#[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
+pub mod kubernetes {
+    include!("kubernetes.rs");
+}
+/// What the runtime knows of `origin kubernetes`.
+pub(crate) static KUBERNETES: Group = Group {
+    name: "kubernetes",
+    endpoint_variable: "ORIGINCLOUD_KUBERNETES_ENDPOINT",
+    regional: true,
+    service: kubernetes::service,
+};
 /// `origin location`.
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
 pub mod location {
@@ -195,6 +207,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &DNS,
     &IAM,
     &KMS,
+    &KUBERNETES,
     &LOCATION,
     &NETWORK,
     &OBJECTSTORAGE,
@@ -214,6 +227,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &DNS,
     &IAM,
     &KMS,
+    &KUBERNETES,
     &LOCATION,
     &NETWORK,
     &OBJECTSTORAGE,
@@ -250,7 +264,7 @@ pub enum ServiceCommands {
     #[command(
         name = "iam",
         about = "Identity and access management: role bindings, service accounts, roles, permissions, your user and the audit log",
-        long_about = "Identity and access management: role bindings, service accounts, roles, permissions, your user and the audit log.\n\nRole bindings, service accounts and the audit log are an organization's (`--organization`); roles, permissions and your user are the same in every organization. A role binding's member is a full name: a user's `//iam.origincloudapis.eu/users/{user}`, which `origin iam lookup-user` finds from a verified email address, or a service account's `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`. `origin iam list-role-bindings --organization -` lists the bindings you hold, in every organization."
+        long_about = "Identity and access management: role bindings, service accounts, roles, permissions, your user and the audit log.\n\nA role binding grants in an organization or in one of its projects, its parent, and a service account is an organization's or a project's: create and list them with `--organization` or `--project`, and act on one by its name, which says which. The audit log is an organization's; a custom role is an organization's or a project's, and predefined roles, permissions and your user are the same everywhere. A role binding's member is a full name: a user's `//iam.origincloudapis.eu/users/{user}`, which `origin iam lookup-user` finds from a verified email address, or a service account's `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`. `origin iam list-role-bindings --organization -` lists the bindings you hold, in every organization."
     )]
     Iam(IamCli),
     #[command(
@@ -259,6 +273,12 @@ pub enum ServiceCommands {
         long_about = "Key management: encryption and signing keys whose material never leaves the platform, their versions and public keys, and the grants that let a platform host use one.\n\nKeys are a project's in a region (`--project`, `--region`), never a zone's: every zone of the region serves them. `encrypt`, `decrypt` and `sign` read their data from a file (`--plaintext-file`, `--ciphertext-file`, `--data-file`; `-` for standard input), byte for byte, and print the API's JSON, whose bytes are base64. The bytes of a response are written byte for byte with `--ciphertext-out`, `--plaintext-out` or `--signature-out`: to a file, or to standard output for `-`, so that `encrypt` and `decrypt` fit together without `jq` or `base64`. `generate-data-key` writes its plaintext key to a file only."
     )]
     Kms(KmsCli),
+    #[command(
+        name = "kubernetes",
+        about = "Kubernetes: clusters and their node pools",
+        long_about = "Kubernetes: clusters and their node pools.\n\nClusters are a project's in a region (`--project`, `--region`); a node pool is a cluster's (`--cluster`). A cluster or node pool a command acts on is given by its id, with those flags, or by its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`."
+    )]
+    Kubernetes(KubernetesCli),
     #[command(
         name = "location",
         about = "The platform's regions and zones, and which services each zone offers",
@@ -273,8 +293,8 @@ pub enum ServiceCommands {
     Network(NetworkCli),
     #[command(
         name = "objectstorage",
-        about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys and whether their objects are public",
-        long_about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys and whether their objects are public."
+        about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website",
+        long_about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website."
     )]
     Objectstorage(ObjectstorageCli),
     #[command(
@@ -395,6 +415,21 @@ pub struct KmsCli {
     pub endpoint: Option<String>,
     #[command(subcommand)]
     pub command: kms::Commands,
+}
+/// `origin kubernetes`: its options, and the command.
+#[derive(clap::Args, Debug)]
+pub struct KubernetesCli {
+    /// Base URL to send the calls to, such as a test server's, instead of the service's own host: `https://kubernetes.origincloudapis.eu`, or `https://kubernetes.{region}.origincloudapis.eu` when the profile names a `region`. It must be `https://`, or `http://` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    #[arg(
+        long,
+        value_name = "URL",
+        env = "ORIGINCLOUD_KUBERNETES_ENDPOINT",
+        global = true,
+        help_heading = "Global options"
+    )]
+    pub endpoint: Option<String>,
+    #[command(subcommand)]
+    pub command: kubernetes::Commands,
 }
 /// `origin location`: its options, and the command.
 #[derive(clap::Args, Debug)]
@@ -572,6 +607,10 @@ pub async fn run(
         ServiceCommands::Kms(cli) => {
             let ctx = Context::new(profile, &KMS, cli.endpoint.as_deref())?;
             kms::run(&ctx, cli.command).await
+        }
+        ServiceCommands::Kubernetes(cli) => {
+            let ctx = Context::new(profile, &KUBERNETES, cli.endpoint.as_deref())?;
+            kubernetes::run(&ctx, cli.command).await
         }
         ServiceCommands::Location(cli) => {
             let ctx = Context::new(profile, &LOCATION, cli.endpoint.as_deref())?;

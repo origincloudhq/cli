@@ -56,7 +56,9 @@ impl Spec {
 
 /// The columns of a table of `items`:
 ///
-/// - a view's `columns`, the JSON paths `commands.toml` names, first;
+/// - a view's `columns`, the JSON paths `commands.toml` names, first, and
+///   its `{field}:{part}` columns, such as `name:project`, the part of the
+///   resource name in a field ([`name_part`]);
 /// - in `wide`, or without a view, every other field of `item`, the
 ///   items' message, that fits in a cell, in the order the API defines
 ///   them, `name`, `displayName`, `state` and `status` first and
@@ -116,9 +118,11 @@ fn listed(
         .iter()
         .map(|path| {
             let steps: Vec<&str> = path.split('.').collect();
+            // A part of a name is text, whatever its id looks like.
             let field = item
+                .filter(|_| !path.contains(':'))
                 .and_then(|m| schema::path(m, &steps))
-                .or_else(|| told(items, &steps))
+                .or_else(|| told(items, &steps).filter(|_| !path.contains(':')))
                 .unwrap_or(Field {
                     kind: Kind::Text,
                     repeated: false,
@@ -196,7 +200,28 @@ fn inferred(items: &[&Map<String, Value>], wide: bool) -> Vec<Spec> {
 /// What `path` reaches in `item`.
 fn at_item(item: &Map<String, Value>, path: &[String]) -> Option<Value> {
     let (first, rest) = path.split_first()?;
+    if let Some((field, part)) = first.split_once(':') {
+        let name = item.get(field)?.as_str()?;
+        return name_part(name, part).map(Value::String);
+    }
     at(item.get(first)?, rest)
+}
+
+/// The id `name`, a relative resource name, has for `part`: `acme` of
+/// `projects/acme/roleBindings/rb-1` for `project`. A name that isn't under
+/// one says what it is under instead, in parentheses, which no id is:
+/// `(organization)` for `organizations/o/roleBindings/rb-1`.
+fn name_part(name: &str, part: &str) -> Option<String> {
+    let mut segments = name.split('/');
+    let mut root = None;
+    while let (Some(collection), Some(id)) = (segments.next(), segments.next()) {
+        let one = text::singular(collection);
+        if one == part {
+            return Some(id.to_owned());
+        }
+        root.get_or_insert(one);
+    }
+    root.map(|one| format!("({one})"))
 }
 
 /// What `path` reaches in `value`: through a list, the list of what it
@@ -269,6 +294,12 @@ pub(super) fn table(
                 .map(|item| cell(item, spec, place, now))
                 .collect();
             let leaf = spec.path.last().map_or("", String::as_str);
+            // `name:project` is the project; a tag's `origin:name` isn't
+            // a column of that form, being under `tags`.
+            let leaf = match leaf.split_once(':') {
+                Some((_, part)) if spec.path.len() == 1 => part,
+                _ => leaf,
+            };
             let header = text::one_line(&text::header(leaf));
             let width = cells
                 .iter()

@@ -1315,6 +1315,117 @@ mod tests {
         assert!(budget.contains("pubno_max_items:bool,"), "{budget}");
     }
 
+    const PINS: &str = r#"
+        syntax = "proto3";
+        package origincloud.pins.v1;
+        import "google/api/annotations.proto";
+        import "google/api/field_behavior.proto";
+        import "google/api/resource.proto";
+        // Pins.
+        service PinService {
+          // Creates a pin.
+          rpc CreatePin(CreatePinRequest) returns (Pin) {
+            option (google.api.http) = {post: "/v1/{parent=organizations/*}/pins" body: "pin"};
+          }
+          // Lists pins.
+          rpc ListPins(ListPinsRequest) returns (ListPinsResponse) {
+            option (google.api.http) = {get: "/v1/{parent=organizations/*}/pins"};
+          }
+          // Lists a pin's notes.
+          rpc ListNotes(ListNotesRequest) returns (ListNotesResponse) {
+            option (google.api.http) = {get: "/v1/{parent=organizations/*/pins/*}/notes"};
+          }
+        }
+        message Project {
+          option (google.api.resource) = { type: "pins.origincloudapis.eu/Project" pattern: "projects/{project}" };
+          string name = 1;
+        }
+        message Pin {
+          option (google.api.resource) = {
+            type: "pins.origincloudapis.eu/Pin"
+            pattern: "organizations/{organization}/pins/{pin}"
+            pattern: "projects/{project}/pins/{pin}"
+          };
+          string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+          string label = 2;
+        }
+        message Note {
+          option (google.api.resource) = {
+            type: "pins.origincloudapis.eu/Note"
+            pattern: "organizations/{organization}/pins/{pin}/notes/{note}"
+            pattern: "projects/{project}/pins/{pin}/notes/{note}"
+          };
+          string name = 1;
+        }
+        message CreatePinRequest {
+          string parent = 1 [(google.api.field_behavior) = REQUIRED, (google.api.resource_reference).child_type = "pins.origincloudapis.eu/Pin"];
+          Pin pin = 2;
+        }
+        message ListPinsRequest {
+          string parent = 1 [(google.api.field_behavior) = REQUIRED, (google.api.resource_reference).child_type = "pins.origincloudapis.eu/Pin"];
+          // Only this project's.
+          string project = 2 [(google.api.resource_reference).type = "pins.origincloudapis.eu/Project"];
+          int32 page_size = 3;
+          string page_token = 4;
+        }
+        message ListPinsResponse { repeated Pin pins = 1; string next_page_token = 2; }
+        message ListNotesRequest {
+          string parent = 1 [(google.api.field_behavior) = REQUIRED, (google.api.resource_reference).child_type = "pins.origincloudapis.eu/Note"];
+        }
+        message ListNotesResponse { repeated Note notes = 1; }
+    "#;
+
+    /// A parent with more than one pattern, each a resource at the root, is
+    /// one flag per parent, one of them required; a list's filter of the
+    /// same name is `--filter-project`. A parent nested deeper takes its
+    /// first pattern.
+    #[test]
+    fn a_parent_of_several_patterns_is_one_flag_of_each() {
+        let dir = api("pins/v1/pins.proto", PINS);
+        let files = generated(&[dir.path()]).unwrap();
+        let flat: String = file(&files, "pins.rs").split_whitespace().collect();
+        let between = |from: &str, to: &str| -> String {
+            let start = flat.find(from).unwrap_or_else(|| panic!("no {from}"));
+            let end = start + flat[start..].find(to).unwrap_or(flat.len() - start);
+            flat[start..end].to_owned()
+        };
+        for command in ["CreatePinArgs", "ListPinsArgs"] {
+            let attributes = between("", &format!("pubstruct{command}"));
+            assert!(
+                attributes.ends_with(
+                    "clap::ArgGroup::new(\"parent\").required(true).multiple(false)\
+                     .args([\"organization\",\"project\"])))]"
+                ),
+                "{attributes}"
+            );
+            let args = between(&format!("pubstruct{command}"), "asyncfn");
+            assert!(args.contains("puborganization:Option<String>,"), "{args}");
+            assert!(args.contains("pubproject:Option<String>,"), "{args}");
+            assert!(!args.contains("ORIGINCLOUD_PROJECT"), "{args}");
+        }
+        let create = between("asyncfncreate_pin(", "asyncfncall_create_pin");
+        assert!(
+            create.contains(
+                "letparent=ifargs.organization.is_some(){\
+                 names.name(\"organizations/{organization}\")?}else{\
+                 names.name(\"projects/{project}\")?};"
+            ),
+            "{create}"
+        );
+        let list = between("pubstructListPinsArgs", "asyncfnlist_pins(");
+        assert!(
+            list.contains(
+                "#[arg(long=\"filter-project\",value_name=\"NAME\",\
+                 conflicts_with=\"project\")]pubfilter_project:Option<String>,"
+            ),
+            "{list}"
+        );
+        assert!(flat.contains("project:filter_project,"), "{flat}");
+        let notes = between("pubstructListNotesArgs", "asyncfnlist_notes(");
+        assert!(notes.contains("puborganization:Option<String>,"), "{notes}");
+        assert!(!notes.contains("pubproject:"), "{notes}");
+    }
+
     const SHELF: &str = r#"
         syntax = "proto3";
         package origincloud.shelf.v1;

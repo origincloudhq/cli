@@ -13,6 +13,13 @@
 //!   takes a whole name, whose parts then fill in the shared flags: of any
 //!   of the resource's name patterns, and of those `[[also_names]]` adds;
 //!   an id completes to the first.
+//! - A parent whose resource has several name patterns, each parent of which
+//!   is a resource at the root (`organizations/{organization}`,
+//!   `projects/{project}`), is one flag per parent, in a clap group allowing
+//!   one; the group is required when the parent is. Neither is defaulted
+//!   from the environment or the profile. A list's filter of the same name
+//!   as one of them is `--filter-{name}`. A parent nested deeper, such as a
+//!   service account's keys', still takes its first pattern alone.
 //! - Each other field of the request, and of the resource it carries, is a
 //!   flag named after it. Output-only fields are left out, and so is the
 //!   resource's name, which its parts make.
@@ -798,7 +805,11 @@ fn views(
             .columns
             .iter()
             .map(|path| {
-                json_path(&message, path).with_context(|| {
+                match path.split_once(':') {
+                    Some((field, part)) => name_part(pool, &message, field, part),
+                    None => json_path(&message, path),
+                }
+                .with_context(|| {
                     format!(
                         "commands.toml's view of {service} {} names {path}, which isn't a field \
                          of it that fits in a cell",
@@ -815,6 +826,26 @@ fn views(
         views.insert(name, columns);
     }
     Ok(views)
+}
+
+/// The column `{field}:{part}` of `message`: the `{part}` of the resource
+/// name `field` holds, `name:project` for the project of a
+/// `projects/{project}/roleBindings/{role_binding}`. The message's resource
+/// must have a pattern with the part.
+fn name_part(
+    pool: &DescriptorPool,
+    message: &MessageDescriptor,
+    field: &str,
+    part: &str,
+) -> Option<String> {
+    let field = message.get_field_by_name(field)?;
+    let resource = message_extension(pool, &message.options(), "google.api.resource")?;
+    let patterns = resource.get_field_by_name("pattern")?;
+    let has_part = patterns.as_list()?.iter().any(|p| {
+        p.as_str()
+            .is_some_and(|p| variables(p).iter().any(|v| v == part))
+    });
+    (field.name() == "name" && has_part).then(|| format!("{}:{part}", field.json_name()))
 }
 
 /// The JSON path of the proto `path` from `message`, through messages and
@@ -1805,6 +1836,13 @@ struct Build {
     prelude: Vec<String>,
     /// Field initializers of the request.
     request: Vec<String>,
+    /// The help of the flag of each part that is one of several parents
+    /// the command takes one of ([`parent_patterns`]), by the part.
+    alternatives: BTreeMap<String, String>,
+    /// The flag field of a request field not named after it, by the
+    /// field's name: a list's filter named as one of its parents
+    /// (`filter_project` for `project`).
+    renamed: BTreeMap<String, String>,
     /// The flags each request field is set by, for the help.
     vocabulary: BTreeMap<String, String>,
     /// The ids of the flags of an update, at least one of which is needed.
@@ -2125,6 +2163,75 @@ fn root_doc(var: &str, pattern: &str, service: &str) -> String {
     }
 }
 
+/// The patterns of the parents `request`'s `parent` may name, when the
+/// command takes one flag per parent: its resource has several patterns,
+/// and every parent is a resource at the root, `{collection}/{id}`. A
+/// pattern at the root itself (`roles/{role}`) has no parent. `None` for
+/// any other parent, which takes the first pattern's.
+fn parent_patterns(cx: &Cx<'_>, request: &MessageDescriptor) -> Option<Vec<String>> {
+    let field = request.get_field_by_name("parent")?;
+    let (t, child) = reference(cx.pool, &field)?;
+    let resource = cx.resources.get(&t).filter(|_| child)?;
+    root_parents(&resource.patterns())
+}
+
+/// [`parent_patterns`] of a resource with `patterns`.
+fn root_parents(patterns: &[&str]) -> Option<Vec<String>> {
+    if patterns.len() < 2 {
+        return None;
+    }
+    let mut parents: Vec<String> = Vec::new();
+    for parent in patterns.iter().map(|p| parent_pattern(p)) {
+        if parent.is_empty() || parents.contains(&parent) {
+            continue;
+        }
+        if parent.split('/').count() != 2 || variables(&parent).len() != 1 {
+            return None;
+        }
+        parents.push(parent);
+    }
+    (!parents.is_empty()).then_some(parents)
+}
+
+/// Adds the flags of `patterns`, the parents of which one is given, of
+/// `service`, in a group of which one is required when `required`, and
+/// returns their parts.
+fn alternative_parents(
+    b: &mut Build,
+    patterns: &[String],
+    service: &str,
+    required: bool,
+) -> Vec<String> {
+    let vars: Vec<String> = patterns.iter().map(|p| leaf_of(p)).collect();
+    for pattern in patterns {
+        b.add_components(pattern, service, None);
+    }
+    for (var, pattern) in vars.iter().zip(patterns) {
+        // The service the part's whole names are of: its own, when it is a
+        // resource of the API.
+        let owner = b.parents.get(var).map_or(service, |(_, owner)| owner);
+        let others: Vec<String> = vars
+            .iter()
+            .filter(|v| *v != var)
+            .map(|v| format!("`--{}`", v.to_kebab_case()))
+            .collect();
+        let choice = match (others.is_empty(), required) {
+            (true, _) => String::new(),
+            (false, true) => format!(" Give this or {}.", join_forms(others)),
+            (false, false) => format!(" Give this, {}, or neither.", join_forms(others)),
+        };
+        let doc = format!(
+            "The parent {}: its id, or its full name, `{}`, or its relative name, `{pattern}`.{choice}",
+            var.replace('_', " "),
+            full_form(owner, pattern)
+        );
+        b.alternatives.insert(var.clone(), doc);
+    }
+    let ids = vars.iter().map(|v| arg_id(&ident(v)).to_owned()).collect();
+    b.oneofs.push(("parent".to_owned(), ids, required));
+    vars
+}
+
 fn leaf_of(pattern: &str) -> String {
     variables(pattern).pop().unwrap_or_default()
 }
@@ -2205,6 +2312,17 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     // The parent pattern of a list that pages through every zone.
     let mut zonal_parent: Option<String> = None;
 
+    // A list's filter by what is also one of the parents it takes, such as
+    // `project`, is named apart from the parent's flag.
+    let parents = parent_patterns(cx, &request);
+    if list.is_some() {
+        for var in parents.iter().flatten().map(|p| leaf_of(p)) {
+            if request.get_field_by_name(&var).is_some() {
+                b.renamed.insert(var.clone(), format!("filter_{var}"));
+            }
+        }
+    }
+
     // A first pass for the vocabulary of the help: which flag sets which
     // field. A field of the resource the command has no flag for, as the
     // second pass decides, is left to be named as the JSON it prints names
@@ -2251,8 +2369,11 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             b.vocabulary
                 .insert("parent".to_owned(), "project".to_owned());
         } else if field.name() != "parent" && field.name() != "update_mask" {
-            b.vocabulary
-                .insert(field.name().to_owned(), flag_name(cx, &field));
+            let flag = match b.renamed.get(field.name()) {
+                Some(renamed) => renamed.to_kebab_case(),
+                None => flag_name(cx, &field),
+            };
+            b.vocabulary.insert(field.name().to_owned(), flag);
         }
     }
     let vocabulary = b.vocabulary.clone();
@@ -2417,6 +2538,36 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             continue;
         }
 
+        // One flag per parent the resource may have, of which one is given.
+        if let Some(patterns) = parents.as_ref().filter(|_| name == "parent") {
+            let service = reference(cx.pool, &field)
+                .and_then(|(t, _)| cx.resources.get(&t))
+                .map(|r| r.services[0].clone())
+                .ok_or("a parent without its resource")?;
+            let vars = alternative_parents(&mut b, patterns, &service, required);
+            let mut branches = Vec::new();
+            for (i, (var, pattern)) in vars.iter().zip(patterns).enumerate() {
+                let compose = format!("names.name({pattern:?})?");
+                branches.push(if required && i + 1 == vars.len() {
+                    format!("{{ {compose} }}")
+                } else {
+                    format!("if args.{}.is_some() {{ {compose} }}", ident(var))
+                });
+            }
+            if !required {
+                branches.push("{ String::new() }".to_owned());
+            }
+            b.prelude
+                .push(format!("let {fid} = {};", branches.join(" else ")));
+            // A one-way method acting on its parent's children names it in
+            // its refusal.
+            if whole_one_way.is_some() && target.is_none() {
+                target = Some(("parent".to_owned(), format!("request.{fid}")));
+            }
+            b.request.push(fid);
+            continue;
+        }
+
         // A reference to a type the API doesn't declare, such as one of a
         // package not published yet, is a string flag taking the whole name,
         // as in a request's body; a parent can't be, it has no pattern.
@@ -2544,6 +2695,15 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                             status 1."
                     .to_owned();
             }
+        }
+        if let Some(renamed) = b.renamed.get(&name) {
+            // The API refuses a filter by the parent it is listed under.
+            let flag = b
+                .flags
+                .iter_mut()
+                .find(|f| &f.ident == renamed)
+                .ok_or_else(|| format!("{name} shares a parent's name and isn't one flag"))?;
+            flag.attrs.push(format!("conflicts_with = {name:?}"));
         }
         shortcut_flags(cx, &mut b, m.name(), field.name(), &field, &fid, &comment)?;
         b.request.push(init(&fid, &expr));
@@ -3296,7 +3456,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
     let _ = writeln!(code, "pub struct {args} {{");
     for var in &b.components {
         let mut attrs = vec![format!("value_name = {:?}", var.to_uppercase())];
-        let doc = if var == "zone" && zonal_parent.is_some() {
+        let doc = if let Some(doc) = b.alternatives.get(var) {
+            doc.clone()
+        } else if var == "zone" && zonal_parent.is_some() {
             "The zone to list, such as `eu-central1-az1`. Without it, every zone that offers \
              the service is listed, in catalog order; the profile's `default-zone` isn't used \
              for lists."
@@ -3879,13 +4041,18 @@ fn value(
     unordered: bool,
     doc: &str,
 ) -> Result<String, String> {
-    let fid = ident(field.name());
+    let name = b
+        .renamed
+        .get(field.name())
+        .cloned()
+        .unwrap_or_else(|| field.name().to_owned());
+    let fid = ident(&name);
     let required_attr = |attrs: &mut Vec<String>| {
         if required {
             attrs.push("required = true".to_owned());
         }
     };
-    let long = field.name().to_kebab_case();
+    let long = name.to_kebab_case();
     Ok(match k {
         Kind2::Bytes => file_flag(b, field, k, required, doc)?,
         Kind2::Optional(inner) if inner.is_bytes() => file_flag(b, field, k, required, doc)?,
