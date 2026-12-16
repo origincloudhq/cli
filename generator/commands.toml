@@ -420,7 +420,7 @@ why = "Set tags with the resource's `origin network update-...` command and `--t
 [[retired]]
 group = "iam"
 command = "assign-role"
-why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`, and `--project projects/<id>` to limit it to one project; `origin iam list-roles` lists the roles."
+why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`; `origin iam list-roles` lists the roles."
 
 [[retired]]
 group = "iam"
@@ -863,7 +863,7 @@ columns = ["name", "display_name", "state", "create_time"]
 [[view]]
 service = "iam"
 message = "RoleBinding"
-columns = ["name", "member", "role", "state", "project", "resources", "create_time"]
+columns = ["name", "member", "role", "state", "resources", "create_time"]
 
 [[view]]
 service = "iam"

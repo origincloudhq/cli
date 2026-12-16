@@ -140,31 +140,31 @@ pub enum Commands {
     #[command(
         name = "get-role-binding",
         about = "Returns a role binding",
-        long_about = "Returns a role binding. Needs `iam.member.list` on the organization."
+        long_about = "Returns a role binding. Needs `iam.member.list` on its parent, the organization or the project."
     )]
     GetRoleBinding(GetRoleBindingArgs),
     #[command(
         name = "list-role-bindings",
-        about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's or a project's, or only those that apply to one resource",
-        long_about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's or a project's, or only those that apply to one resource. Needs `iam.member.list` on the organization. With the parent `organizations/-` it lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
+        about = "Lists role bindings, oldest first, optionally only a member's, or only those that apply to one resource",
+        long_about = "Lists role bindings, oldest first, optionally only a member's, or only those that apply to one resource.\n\nWith an organization as the parent, lists every binding in it, active and pending: the organization's own and those of each of its projects. That list can be limited to one project's with `--project`. Needs `iam.member.list` on the organization.\n\nWith a project as the parent, lists that project's bindings alone, never the organization's, though those apply in the project too. Needs `iam.member.list` on the project; `--project` must be empty.\n\nWith the parent `organizations/-`, lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
     )]
     ListRoleBindings(ListRoleBindingsArgs),
     #[command(
         name = "create-role-binding",
-        about = "Grants a role to a member",
-        long_about = "Grants a role to a member. Needs `iam.role.assign` on the organization, for a project binding as well, and every permission of the role at the binding's scope: a permission held on the organization counts for any scope, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization. Refused with `CONFLICT` when the member already holds the role at that scope with the same `--resource`; a binding with other `--resource` stands beside it. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the binding's organization or project, or is listed twice; when `--resource` has more than 100 entries, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs. To let a member get an access token for one service account, bind `roles/iam.service-account-token-creator` with `--resource` listing that account.\n\nWith `--member` set to `user:{email}`, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING`, organization-wide, and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--project` or `--resource` is set and with `CONFLICT` when the address already holds a pending binding of the role in the organization. An address more than one account has verified is refused with `CONFLICT`. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
+        about = "Grants a role to a member, on the parent: the organization, or one of its projects",
+        long_about = "Grants a role to a member, on the parent: the organization, or one of its projects. Needs `iam.role.assign` on the parent, and every permission of the role there: a permission held on the organization counts for any parent, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization. Refused with `CONFLICT` when the member already holds the role under that parent with the same `--resource`; a binding with other `--resource` stands beside it. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the parent, or is listed twice; when `--resource` has more than 100 entries, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs. To let a member get an access token for one service account, bind `roles/iam.service-account-token-creator` with `--resource` listing that account.\n\nWith `--member` set to `user:{email}` under an organization, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING` and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--resource` is set. An address more than one account has verified is refused with `CONFLICT`.\n\nWith `--member` set to `user:{email}` under a project, the binding is always created `PENDING` and an invitation email is sent to the address, whether or not an account has verified it. That needs `iam.member.create` on the project as well, checked before the address is looked up, and is refused with `BAD_REQUEST` when `--resource` is set.\n\nA pending binding is refused with `CONFLICT` when the address already holds a pending binding of the role under the same parent. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
     )]
     CreateRoleBinding(CreateRoleBindingArgs),
     #[command(
         name = "delete-role-binding",
         about = "Removes a role binding",
-        long_about = "Removes a role binding. Needs `iam.role.revoke` on the organization and every permission of the role at the binding's scope, as CreateRoleBinding does. Refused with `CONFLICT`, removing nothing, when it is the organization's last organization-wide binding of `roles/owner`: bind another owner first. Deleting a pending binding withdraws the invitation: signing up with its address afterwards grants nothing."
+        long_about = "Removes a role binding. Needs `iam.role.revoke` on its parent and every permission of the role there, as CreateRoleBinding does. Refused with `CONFLICT`, removing nothing, when it is the organization's last organization-wide binding of `roles/owner`: bind another owner first. Deleting a pending binding withdraws the invitation: signing up with its address afterwards grants nothing."
     )]
     DeleteRoleBinding(DeleteRoleBindingArgs),
     #[command(
         name = "update-role-binding",
         about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now",
-        long_about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now. `updateMask` must be `--resource`: no other field of a binding can change. The new list replaces the old one at once: the member keeps the role on every entry in both throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole scope. The new list is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries.\n\nNeeds `iam.role.assign` on the organization, and every permission of the role on each resource of the new list and of the old one, as CreateRoleBinding and DeleteRoleBinding need: a permission held on the binding's scope counts, and so does one held through a binding that lists the resource; for a binding on its whole scope, only one held on that scope counts. Refused with `NOT_FOUND` when the organization has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on the whole organization until it is active. Refused with `CONFLICT`, naming it, when another binding of the role to the member at the binding's scope already has the new list, or, for an empty list, is on the whole scope. Recorded in the audit log, naming the entries added and removed, unless the list stayed the same. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
+        long_about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now. `updateMask` must be `--resource`: no other field of a binding can change. The new list replaces the old one at once: the member keeps the role on every entry in both throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole parent. The new list is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries.\n\nNeeds `iam.role.assign` on the binding's parent, and every permission of the role on each resource of the new list and of the old one, as CreateRoleBinding and DeleteRoleBinding need: a permission held on the parent counts, and so does one held through a binding that lists the resource; for a binding on its whole parent, only one held there counts. Refused with `NOT_FOUND` when the parent has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on the whole organization until it is active. Refused with `CONFLICT`, naming it, when another binding of the role to the member under the same parent already has the new list, or, for an empty list, is on the whole parent. Recorded in the audit log, naming the entries added and removed, unless the list stayed the same. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
     )]
     UpdateRoleBinding(UpdateRoleBindingArgs),
     #[command(
@@ -230,7 +230,7 @@ pub enum Commands {
     #[command(
         name = "activate-pending-role-bindings",
         about = "Activates the role bindings pending for the caller's email address, once the caller's account has verified it, and returns the caller's profile, as GetUser does",
-        long_about = "Activates the role bindings pending for the caller's email address, once the caller's account has verified it, and returns the caller's profile, as GetUser does. Each binding becomes active under its own name with the caller as its member, while whoever created it still holds every permission of its role in the organization; otherwise it is dropped. An address not yet verified activates nothing. Calling it again activates only what has been granted to the address since. A service account caller is refused with `BAD_REQUEST`; any user but the caller is `NOT_FOUND`."
+        long_about = "Activates the role bindings pending for the caller's email address, once the caller's account has verified it, and returns the caller's profile, as GetUser does. Each binding becomes active under its own name with the caller as its member, while whoever created it still holds every permission of its role under its parent, the organization or the project; otherwise it is dropped. An address not yet verified activates nothing. Calling it again activates only what has been granted to the address since. A service account caller is refused with `BAD_REQUEST`; any user but the caller is `NOT_FOUND`."
     )]
     ActivatePendingRoleBindings(ActivatePendingRoleBindingsArgs),
 }
@@ -1921,7 +1921,7 @@ pub struct GetRoleBindingArgs {
     pub organization: Option<String>,
     /// The binding to return.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
 }
@@ -1938,14 +1938,20 @@ async fn get_role_binding(
         )?;
     names
         .learn(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
     let name = names
         .target(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             args.role_binding.as_str(),
@@ -1979,9 +1985,10 @@ pub struct ListRoleBindingsArgs {
     /// without regard to case. Every member's when empty.
     #[arg(long = "member")]
     pub member: Option<String>,
-    /// Only the bindings limited to this project, by its full name,
+    /// Only the bindings under this project, by its full name,
     /// `//resourcemanager.origincloudapis.eu/projects/{project}`. Every
-    /// binding, organization-wide or not, when empty.
+    /// binding, the organization's and its projects', when empty. Must be
+    /// empty when the parent is a project.
     ///
     /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
@@ -2006,7 +2013,7 @@ pub struct ListRoleBindingsArgs {
     /// Combines with the other filters. Refused with `BAD_REQUEST` when it
     /// isn't a full name or names a kind of resource a binding can't list:
     /// only the bindings on its organization or project apply to such a
-    /// resource, which the `--project` filter, or none, lists.
+    /// resource, which the project's list, or the organization's, holds.
     #[arg(long = "resource")]
     pub resource: Option<String>,
 }
@@ -2051,15 +2058,7 @@ async fn list_role_bindings(
             Listing {
                 field: "roleBindings",
                 item: Some("origincloud.iam.v1beta1.RoleBinding"),
-                columns: &[
-                    "name",
-                    "member",
-                    "role",
-                    "state",
-                    "project",
-                    "resources",
-                    "createTime",
-                ],
+                columns: &["name", "member", "role", "state", "resources", "createTime"],
                 parents: listed,
                 create: Some("origin iam create-role-binding"),
             },
@@ -2085,15 +2084,7 @@ async fn list_role_bindings(
         Listing {
             field: "roleBindings",
             item: Some("origincloud.iam.v1beta1.RoleBinding"),
-            columns: &[
-                "name",
-                "member",
-                "role",
-                "state",
-                "project",
-                "resources",
-                "createTime",
-            ],
+            columns: &["name", "member", "role", "state", "resources", "createTime"],
             parents: listed,
             create: Some("origin iam create-role-binding"),
         },
@@ -2137,23 +2128,14 @@ pub struct CreateRoleBindingArgs {
     /// Its full name, `//iam.origincloudapis.eu/roles/{role}`, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}` or `//iam.origincloudapis.eu/projects/{project}/roles/{role}`; not a relative name or an id.
     #[arg(long = "role", value_name = "NAME")]
     pub role: String,
-    /// The full name of the project the binding is limited to, one of the
-    /// organization's: `//resourcemanager.origincloudapis.eu/projects/{project}`.
-    /// Empty for a binding on the whole organization, which covers every
-    /// project in it.
-    ///
-    /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
-    #[arg(long = "project", value_name = "NAME")]
-    pub project: Option<String>,
     /// The full names of the resources the binding is limited to within its
     /// organization or project, such as
     /// `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`,
     /// in name order; at most 100. The binding grants its role on these
-    /// resources alone, and nothing on the rest of its scope or on the
+    /// resources alone, and nothing on the rest of its parent or on the
     /// organization or the project itself. Empty for a binding on its whole
-    /// scope. Each entry must be a resource of the binding's organization, in
-    /// the binding's project if `--project` is set, of a kind that can be
-    /// listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
+    /// parent. Each entry must be a resource in the binding's parent, of a
+    /// kind that can be listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
@@ -2191,23 +2173,10 @@ async fn create_role_binding(
         "--role",
         args.role.as_str(),
     )?;
-    let project = match args.project.as_deref() {
-        Some(v) => {
-            reference(
-                &names,
-                &["projects/{project}"],
-                &["resourcemanager"],
-                "--project",
-                v,
-            )?
-        }
-        None => String::new(),
-    };
     unique(&args.resource, "--resource")?;
     let role_binding = ::origincloud_iam::v1beta1::RoleBinding {
         member: args.member.clone(),
         role,
-        project,
         resources: args.resource.clone(),
         ..::core::default::Default::default()
     };
@@ -2239,7 +2208,7 @@ pub struct DeleteRoleBindingArgs {
     pub organization: Option<String>,
     /// The binding to delete.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -2262,14 +2231,20 @@ async fn delete_role_binding(
         )?;
     names
         .learn(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
     let name = names
         .target(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             args.role_binding.as_str(),
@@ -2319,18 +2294,17 @@ pub struct UpdateRoleBindingArgs {
     pub organization: Option<String>,
     /// The role binding to change.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
     /// The full names of the resources the binding is limited to within its
     /// organization or project, such as
     /// `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`,
     /// in name order; at most 100. The binding grants its role on these
-    /// resources alone, and nothing on the rest of its scope or on the
+    /// resources alone, and nothing on the rest of its parent or on the
     /// organization or the project itself. Empty for a binding on its whole
-    /// scope. Each entry must be a resource of the binding's organization, in
-    /// the binding's project if `project` is set, of a kind that can be
-    /// listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
+    /// parent. Each entry must be a resource in the binding's parent, of a
+    /// kind that can be listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
@@ -2361,14 +2335,20 @@ async fn update_role_binding(
         )?;
     names
         .learn(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
     let name = names
         .target(
-            &["organizations/{organization}/roleBindings/{role_binding}"],
+            &[
+                "organizations/{organization}/roleBindings/{role_binding}",
+                "projects/{project}/roleBindings/{role_binding}",
+            ],
             &["iam"],
             "role-binding",
             args.role_binding.as_str(),
