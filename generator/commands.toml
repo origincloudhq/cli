@@ -104,6 +104,15 @@ charged to. Access to billing is granted apart from access to projects: \
 an organization's owner doesn't hold it by default."""
 
 [[service]]
+name = "kubernetes"
+about = "Kubernetes: clusters and their node pools"
+details = """
+Clusters are a project's in a region (`--project`, `--region`); a node \
+pool is a cluster's (`--cluster`). A cluster or node pool a command acts \
+on is given by its id, with those flags, or by its full name, \
+`//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`."""
+
+[[service]]
 name = "kms"
 about = "Key management: encryption and signing keys whose material never leaves the platform, their versions and public keys, and the grants that let a platform host use one"
 details = """
@@ -411,7 +420,7 @@ why = "Set tags with the resource's `origin network update-...` command and `--t
 [[retired]]
 group = "iam"
 command = "assign-role"
-why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`, and `--project projects/<id>` to limit it to one project; `origin iam list-roles` lists the roles."
+why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`; `origin iam list-roles` lists the roles."
 
 [[retired]]
 group = "iam"
@@ -744,24 +753,8 @@ why = "The recipe's `--user-data` and this command's take the same forms, and th
 # the request, although the API doesn't make them a `oneof` (an existing
 # field can't join one without breaking the wire format): their flags are a
 # group clap refuses together, before anything is sent. Generation fails for
-# a field that has no flag.
-[[exclusive]]
-service = "iam"
-method = "CreateRoleBinding"
-fields = ["role_binding.project", "role_binding.service_account"]
-why = "A binding is on the organization, one project or one service account: never limited to both."
-
-[[exclusive]]
-service = "iam"
-method = "CreateRoleBinding"
-fields = ["role_binding.service_account", "role_binding.resources"]
-why = "A binding on one service account lists no resources; the API refuses the pair."
-
-[[exclusive]]
-service = "iam"
-method = "ListRoleBindings"
-fields = ["project", "service_account"]
-why = "No binding is limited to both a project and a service account; the API refuses the pair."
+# a field that has no flag. No request has such fields now: the role
+# bindings' went with `service_account`.
 
 # The columns of the `table` a list of a message is printed as, by the
 # fields' paths from the message, through messages and lists of them:
@@ -870,7 +863,7 @@ columns = ["name", "display_name", "state", "create_time"]
 [[view]]
 service = "iam"
 message = "RoleBinding"
-columns = ["name", "member", "role", "state", "project", "service_account", "resources", "create_time"]
+columns = ["name", "member", "role", "state", "resources", "create_time"]
 
 [[view]]
 service = "iam"

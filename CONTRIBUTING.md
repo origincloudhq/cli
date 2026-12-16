@@ -304,7 +304,7 @@ service, method and request field (`pvs`, `UpdateVolume`, `volume.size_gib`):
   field isn't a reference to a type the API declares, or the other type
   isn't one;
 - `[[exclusive]]` names fields of a method's request, by their paths from
-  the request (`role_binding.project`, `role_binding.service_account`), at
+  the request (`some_message.a`, `some_message.b`), at
   most one of which can be set, although the API doesn't make them a
   `oneof`, which an existing field can't join without breaking the wire
   format: their flags are an argument group, as a oneof's are, so that the
