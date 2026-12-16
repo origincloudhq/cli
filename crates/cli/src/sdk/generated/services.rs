@@ -64,6 +64,18 @@ pub(crate) static KMS: Group = Group {
     regional: true,
     service: kms::service,
 };
+/// `origin kubernetes`.
+#[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
+pub mod kubernetes {
+    include!("kubernetes.rs");
+}
+/// What the runtime knows of `origin kubernetes`.
+pub(crate) static KUBERNETES: Group = Group {
+    name: "kubernetes",
+    endpoint_variable: "ORIGINCLOUD_KUBERNETES_ENDPOINT",
+    regional: true,
+    service: kubernetes::service,
+};
 /// `origin location`.
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
 pub mod location {
@@ -195,6 +207,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &DNS,
     &IAM,
     &KMS,
+    &KUBERNETES,
     &LOCATION,
     &NETWORK,
     &OBJECTSTORAGE,
@@ -214,6 +227,7 @@ pub(crate) static GROUPS: &[&Group] = &[
     &DNS,
     &IAM,
     &KMS,
+    &KUBERNETES,
     &LOCATION,
     &NETWORK,
     &OBJECTSTORAGE,
@@ -260,6 +274,12 @@ pub enum ServiceCommands {
     )]
     Kms(KmsCli),
     #[command(
+        name = "kubernetes",
+        about = "Kubernetes: clusters and their node pools",
+        long_about = "Kubernetes: clusters and their node pools.\n\nClusters are a project's in a region (`--project`, `--region`); a node pool is a cluster's (`--cluster`). A cluster or node pool a command acts on is given by its id, with those flags, or by its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`."
+    )]
+    Kubernetes(KubernetesCli),
+    #[command(
         name = "location",
         about = "The platform's regions and zones, and which services each zone offers",
         long_about = "The platform's regions and zones, and which services each zone offers.\n\nA zonal list, such as a project's volumes, covers one zone: a client that wants every zone lists the zones here first. The same for every caller: any authenticated caller can read it, and no permission is needed."
@@ -273,8 +293,8 @@ pub enum ServiceCommands {
     Network(NetworkCli),
     #[command(
         name = "objectstorage",
-        about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys and whether their objects are public",
-        long_about = "Buckets: creating, reading, listing and deleting them, and switching whether they accept HMAC keys and whether their objects are public."
+        about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website",
+        long_about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website."
     )]
     Objectstorage(ObjectstorageCli),
     #[command(
@@ -395,6 +415,21 @@ pub struct KmsCli {
     pub endpoint: Option<String>,
     #[command(subcommand)]
     pub command: kms::Commands,
+}
+/// `origin kubernetes`: its options, and the command.
+#[derive(clap::Args, Debug)]
+pub struct KubernetesCli {
+    /// Base URL to send the calls to, such as a test server's, instead of the service's own host: `https://kubernetes.origincloudapis.eu`, or `https://kubernetes.{region}.origincloudapis.eu` when the profile names a `region`. It must be `https://`, or `http://` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    #[arg(
+        long,
+        value_name = "URL",
+        env = "ORIGINCLOUD_KUBERNETES_ENDPOINT",
+        global = true,
+        help_heading = "Global options"
+    )]
+    pub endpoint: Option<String>,
+    #[command(subcommand)]
+    pub command: kubernetes::Commands,
 }
 /// `origin location`: its options, and the command.
 #[derive(clap::Args, Debug)]
@@ -572,6 +607,10 @@ pub async fn run(
         ServiceCommands::Kms(cli) => {
             let ctx = Context::new(profile, &KMS, cli.endpoint.as_deref())?;
             kms::run(&ctx, cli.command).await
+        }
+        ServiceCommands::Kubernetes(cli) => {
+            let ctx = Context::new(profile, &KUBERNETES, cli.endpoint.as_deref())?;
+            kubernetes::run(&ctx, cli.command).await
         }
         ServiceCommands::Location(cli) => {
             let ctx = Context::new(profile, &LOCATION, cli.endpoint.as_deref())?;

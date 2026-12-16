@@ -1291,18 +1291,18 @@ async fn assume_service_account_reads_the_token_from_a_file() {
     assert_eq!(server.requests().len(), 1);
 }
 
-/// A role binding is on the organization, one project or one service
-/// account, never both of the last: `--project` and `--service-account` are
-/// refused together before anything is sent, on a create as on a list,
-/// and either alone reaches the request as its full name.
+/// A role binding is on the organization or one project: `--project`
+/// reaches the request as its full name, on a create as on a list. A
+/// binding is no longer limited to one service account
+/// (`--service-account`): that flag is refused before anything is sent, and
+/// such a grant is a binding whose `--resource` lists the account.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_role_binding_is_limited_to_a_project_or_a_service_account() {
+async fn a_role_binding_is_limited_to_a_project() {
     const ACCOUNT: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1";
     const PROJECT: &str = "//resourcemanager.origincloudapis.eu/projects/p1";
     const BINDING: &str = r#"{"name":"organizations/o/roleBindings/rb-1",
         "member":"//iam.origincloudapis.eu/users/u-1",
-        "role":"roles/iam.service-account-token-creator",
-        "serviceAccount":"//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1",
+        "role":"roles/viewer","project":"//resourcemanager.origincloudapis.eu/projects/p1",
         "state":"ACTIVE"}"#;
     let server = recording(|request: &Received| {
         if request.method == "GET" {
@@ -1319,52 +1319,43 @@ async fn a_role_binding_is_limited_to_a_project_or_a_service_account() {
         "--member",
         "//iam.origincloudapis.eu/users/u-1",
         "--role",
-        "//iam.origincloudapis.eu/roles/iam.service-account-token-creator",
+        "//iam.origincloudapis.eu/roles/viewer",
     ];
     let list = ["list-role-bindings", "--organization", "o"];
 
     for args in [&create[..], &list[..]] {
-        let both = [args, &["--project", PROJECT, "--service-account", ACCOUNT]].concat();
-        let output = server.run("iam", &both).await;
+        let gone = [args, &["--service-account", ACCOUNT]].concat();
+        let output = server.run("iam", &gone).await;
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2), "{both:?}: {stderr}");
-        assert!(stderr.contains("cannot be used with"), "{stderr}");
+        assert_eq!(output.status.code(), Some(2), "{gone:?}: {stderr}");
+        assert!(stderr.contains("--service-account"), "{stderr}");
     }
     assert!(server.requests().is_empty());
 
     success(
         &server
-            .run(
-                "iam",
-                &[&create[..], &["--service-account", ACCOUNT]].concat(),
-            )
+            .run("iam", &[&create[..], &["--project", "p1"]].concat())
             .await,
     );
     let printed = success(
         &server
-            .run(
-                "iam",
-                &[&list[..], &["--service-account", ACCOUNT]].concat(),
-            )
+            .run("iam", &[&list[..], &["--project", PROJECT]].concat())
             .await,
     );
-    assert_eq!(printed["roleBindings"][0]["serviceAccount"], ACCOUNT);
+    assert_eq!(printed["roleBindings"][0]["project"], PROJECT);
     let requests = server.requests();
     let sent: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert_eq!(sent["serviceAccount"], ACCOUNT);
-    assert!(sent.get("project").is_none(), "{sent}");
-    assert_eq!(requests[1].query_values("serviceAccount"), [ACCOUNT]);
+    assert_eq!(sent["project"], PROJECT, "{sent}");
+    assert!(sent.get("serviceAccount").is_none(), "{sent}");
+    assert_eq!(requests[1].query_values("project"), [PROJECT]);
 }
 
 /// A role binding can be limited to a list of resources: `--resource`,
 /// repeated, reaches a create's body as `resources`, in the order given; on
 /// a list it filters by one resource, and `test-iam-permissions` asks about
-/// one with `--full-resource-name`. A binding on one service account lists
-/// none: `--resource` and `--service-account` are refused together on a
-/// create before anything is sent.
+/// one with `--full-resource-name`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_role_binding_is_limited_to_a_list_of_resources() {
-    const ACCOUNT: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/sa-1";
     const PROJECT: &str = "//resourcemanager.origincloudapis.eu/projects/p1";
     const DB: &str =
         "//secretmanager.origincloudapis.eu/projects/p1/regions/eu-central1/secrets/billing-db";
@@ -1395,17 +1386,6 @@ async fn a_role_binding_is_limited_to_a_list_of_resources() {
         "--role",
         "//iam.origincloudapis.eu/roles/secretmanager.secretAccessor",
     ];
-
-    let both = [
-        &create[..],
-        &["--service-account", ACCOUNT, "--resource", DB],
-    ]
-    .concat();
-    let output = server.run("iam", &both).await;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(2), "{stderr}");
-    assert!(stderr.contains("cannot be used with"), "{stderr}");
-    assert!(server.requests().is_empty());
 
     let created = success(
         &server

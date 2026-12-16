@@ -32,55 +32,55 @@ pub enum Commands {
     #[command(
         name = "get-federated-credential",
         about = "Returns a federated credential, deleted or not",
-        long_about = "Returns a federated credential, deleted or not. Needs `iam.service_account.list` on the organization."
+        long_about = "Returns a federated credential, deleted or not. Needs `iam.service_account.get` on the service account."
     )]
     GetFederatedCredential(GetFederatedCredentialArgs),
     #[command(
         name = "list-federated-credentials",
         about = "Lists a service account's federated credentials, oldest first",
-        long_about = "Lists a service account's federated credentials, oldest first. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account.list` on the organization."
+        long_about = "Lists a service account's federated credentials, oldest first. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account.get` on the service account."
     )]
     ListFederatedCredentials(ListFederatedCredentialsArgs),
     #[command(
         name = "create-federated-credential",
         about = "Creates a federated credential on an active `WORKLOAD` service account",
-        long_about = "Creates a federated credential on an active `WORKLOAD` service account. Anyone whose token matches it acts as the service account, so creating one needs `iam.service_account.create` and `iam.service_account.act_as` on the organization: the right to act as the account yourself. Refused with `INVALID_ARGUMENT` when a condition contains `*`, or when no condition names an identity that never changes: `repository_id` or `repository_owner_id` for GitHub Actions' issuer, `project_id` or `namespace_id` for GitLab.com's, `terraform_organization_id` for HCP Terraform's, `sub` for any other. A `terraform_run_phase` condition on HCP Terraform's issuer must be `plan` or `apply`."
+        long_about = "Creates a federated credential on an active `WORKLOAD` service account. Anyone whose token matches it acts as the service account, so creating one needs `iam.service_account.create` and `iam.service_account.act_as` on the service account: the right to act as the account yourself. Refused with `INVALID_ARGUMENT` when a condition contains `*`, or when no condition names an identity that never changes: `repository_id` or `repository_owner_id` for GitHub Actions' issuer, `project_id` or `namespace_id` for GitLab.com's, `terraform_organization_id` for HCP Terraform's, `sub` for any other. A `terraform_run_phase` condition on HCP Terraform's issuer must be `plan` or `apply`."
     )]
     CreateFederatedCredential(CreateFederatedCredentialArgs),
     #[command(
         name = "delete-federated-credential",
         about = "Deletes a federated credential: no token is exchanged for it from then on, and an access token already exchanged for it is refused on its next request",
-        long_about = "Deletes a federated credential: no token is exchanged for it from then on, and an access token already exchanged for it is refused on its next request. It stays readable as `DELETED`. Deleting a deleted one succeeds. Needs `iam.service_account.revoke` on the organization."
+        long_about = "Deletes a federated credential: no token is exchanged for it from then on, and an access token already exchanged for it is refused on its next request. It stays readable as `DELETED`. Deleting a deleted one succeeds. Needs `iam.service_account.revoke` on the service account."
     )]
     DeleteFederatedCredential(DeleteFederatedCredentialArgs),
     #[command(
         name = "get-hmac-key",
         about = "Returns an HMAC key, deleted or not; never its secret",
-        long_about = "Returns an HMAC key, deleted or not; never its secret. Needs `iam.hmac_key.get` on the organization."
+        long_about = "Returns an HMAC key, deleted or not; never its secret. Needs `iam.hmac_key.get` on the service account."
     )]
     GetHmacKey(GetHmacKeyArgs),
     #[command(
         name = "list-hmac-keys",
         about = "Lists a service account's HMAC keys, oldest first; never a secret",
-        long_about = "Lists a service account's HMAC keys, oldest first; never a secret. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.hmac_key.list` on the organization."
+        long_about = "Lists a service account's HMAC keys, oldest first; never a secret. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.hmac_key.list` on the service account."
     )]
     ListHmacKeys(ListHmacKeysArgs),
     #[command(
         name = "create-hmac-key",
         about = "Creates an HMAC key for an active `EXTERNAL` service account and returns its secret in `secret`, in this response only: store it now",
-        long_about = "Creates an HMAC key for an active `EXTERNAL` service account and returns its secret in `secret`, in this response only: store it now. Whoever holds the secret signs S3 requests as the service account, so creating a key needs `iam.hmac_key.create` and `iam.service_account.act_as` on the organization. A service account has at most 10 keys that aren't deleted; an 11th is refused with `CONFLICT`. A `WORKLOAD` service account never has a key: it is refused with `INVALID_ARGUMENT`."
+        long_about = "Creates an HMAC key for an active `EXTERNAL` service account and returns its secret in `secret`, in this response only: store it now. Whoever holds the secret signs S3 requests as the service account, so creating a key needs `iam.hmac_key.create` and `iam.service_account.act_as` on the service account. A service account has at most 10 keys that aren't deleted; an 11th is refused with `CONFLICT`. A `WORKLOAD` service account never has a key: it is refused with `INVALID_ARGUMENT`."
     )]
     CreateHmacKey(CreateHmacKeyArgs),
     #[command(
         name = "rotate-hmac-key",
         about = "Replaces an active HMAC key with a new one: issues a key for the same service account, with a new name, a new access key id and a new secret, and deletes the old key at once, as DeleteHmacKey does",
-        long_about = "Replaces an active HMAC key with a new one: issues a key for the same service account, with a new name, a new access key id and a new secret, and deletes the old key at once, as DeleteHmacKey does. Returns the new key, whose `rotatedFrom` names the old one, with its secret in `secret`, in this response only: store it now. Since the old key is deleted in the same step, rotating never exceeds the limit of 10 keys. Rotating a deleted key is refused with `CONFLICT`. Needs `iam.hmac_key.rotate` and `iam.service_account.act_as` on the organization."
+        long_about = "Replaces an active HMAC key with a new one: issues a key for the same service account, with a new name, a new access key id and a new secret, and deletes the old key at once, as DeleteHmacKey does. Returns the new key, whose `rotatedFrom` names the old one, with its secret in `secret`, in this response only: store it now. Since the old key is deleted in the same step, rotating never exceeds the limit of 10 keys. Rotating a deleted key is refused with `CONFLICT`. Needs `iam.hmac_key.rotate` and `iam.service_account.act_as` on the service account."
     )]
     RotateHmacKey(RotateHmacKeyArgs),
     #[command(
         name = "delete-hmac-key",
         about = "Deletes an HMAC key, which revokes it: S3 requests signed with it are refused from then on",
-        long_about = "Deletes an HMAC key, which revokes it: S3 requests signed with it are refused from then on. A request the S3 endpoint is already serving finishes. The key stays readable as `DELETED`, and its access key id is never given to another key. Deleting a deleted key succeeds. Needs `iam.hmac_key.delete` on the organization."
+        long_about = "Deletes an HMAC key, which revokes it: S3 requests signed with it are refused from then on. A request the S3 endpoint is already serving finishes. The key stays readable as `DELETED`, and its access key id is never given to another key. Deleting a deleted key succeeds. Needs `iam.hmac_key.delete` on the service account."
     )]
     DeleteHmacKey(DeleteHmacKeyArgs),
     #[command(
@@ -145,14 +145,14 @@ pub enum Commands {
     GetRoleBinding(GetRoleBindingArgs),
     #[command(
         name = "list-role-bindings",
-        about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's, a project's or a service account's, or only those that apply to one resource",
-        long_about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's, a project's or a service account's, or only those that apply to one resource. Needs `iam.member.list` on the organization. With the parent `organizations/-` it lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
+        about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's or a project's, or only those that apply to one resource",
+        long_about = "Lists an organization's role bindings, active and pending, oldest first, optionally only a member's or a project's, or only those that apply to one resource. Needs `iam.member.list` on the organization. With the parent `organizations/-` it lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
     )]
     ListRoleBindings(ListRoleBindingsArgs),
     #[command(
         name = "create-role-binding",
         about = "Grants a role to a member",
-        long_about = "Grants a role to a member. Needs `iam.role.assign` on the organization, for a project binding as well, and every permission of the role at the binding's scope: a permission held on the organization counts for any scope, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization, and when `--service-account` names an account the organization doesn't have. Refused with `CONFLICT` when the member already holds the role at that scope with the same `--resource`, and, for now, also with other `--resource`: a member holds a role at one scope in one binding. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the binding's organization or project, or is listed twice; when `--resource` has more than 100 entries, is set together with `--service-account`, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs; when both `--project` and `--service-account` are set; when `--service-account` names a deleted account; and when the role has a permission that doesn't act on one service account, which only `roles/iam.service-account-token-creator` has none of.\n\nWith `--member` set to `user:{email}`, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING`, organization-wide, and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--project`, `--service-account` or `--resource` is set and with `CONFLICT` when the address already holds a pending binding of the role in the organization. An address more than one account has verified is refused with `CONFLICT`. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
+        long_about = "Grants a role to a member. Needs `iam.role.assign` on the organization, for a project binding as well, and every permission of the role at the binding's scope: a permission held on the organization counts for any scope, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization. Refused with `CONFLICT` when the member already holds the role at that scope with the same `--resource`; a binding with other `--resource` stands beside it. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the binding's organization or project, or is listed twice; when `--resource` has more than 100 entries, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs. To let a member get an access token for one service account, bind `roles/iam.service-account-token-creator` with `--resource` listing that account.\n\nWith `--member` set to `user:{email}`, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING`, organization-wide, and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--project` or `--resource` is set and with `CONFLICT` when the address already holds a pending binding of the role in the organization. An address more than one account has verified is refused with `CONFLICT`. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
     )]
     CreateRoleBinding(CreateRoleBindingArgs),
     #[command(
@@ -164,55 +164,55 @@ pub enum Commands {
     #[command(
         name = "update-role-binding",
         about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now",
-        long_about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now. `updateMask` must be `--resource`: no other field of a binding can change. The new list replaces the old one at once: the member keeps the role on every entry in both throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole scope. The new list is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries.\n\nNeeds `iam.role.assign` on the organization, and every permission of the role on each resource of the new list and of the old one, as CreateRoleBinding and DeleteRoleBinding need: a permission held on the binding's scope counts, and so does one held through a binding that lists the resource; for a binding on its whole scope, only one held on that scope counts. Refused with `NOT_FOUND` when the organization has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on the whole organization until it is active. Recorded in the audit log, naming the entries added and removed, unless the list stayed the same. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
+        long_about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now. `updateMask` must be `--resource`: no other field of a binding can change. The new list replaces the old one at once: the member keeps the role on every entry in both throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole scope. The new list is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries.\n\nNeeds `iam.role.assign` on the organization, and every permission of the role on each resource of the new list and of the old one, as CreateRoleBinding and DeleteRoleBinding need: a permission held on the binding's scope counts, and so does one held through a binding that lists the resource; for a binding on its whole scope, only one held on that scope counts. Refused with `NOT_FOUND` when the organization has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on the whole organization until it is active. Refused with `CONFLICT`, naming it, when another binding of the role to the member at the binding's scope already has the new list, or, for an empty list, is on the whole scope. Recorded in the audit log, naming the entries added and removed, unless the list stayed the same. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
     )]
     UpdateRoleBinding(UpdateRoleBindingArgs),
     #[command(
         name = "get-service-account",
         about = "Returns a service account, deleted or not",
-        long_about = "Returns a service account, deleted or not. Needs `iam.service_account.list` on the organization."
+        long_about = "Returns a service account, deleted or not. Needs `iam.service_account.get` on the service account."
     )]
     GetServiceAccount(GetServiceAccountArgs),
     #[command(
         name = "list-service-accounts",
-        about = "Lists an organization's service accounts, oldest first",
-        long_about = "Lists an organization's service accounts, oldest first. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account.list` on the organization."
+        about = "Lists the service accounts of an organization or a project, oldest first: an organization's list holds its own service accounts, not its projects'",
+        long_about = "Lists the service accounts of an organization or a project, oldest first: an organization's list holds its own service accounts, not its projects'. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account.list` on the organization or the project."
     )]
     ListServiceAccounts(ListServiceAccountsArgs),
     #[command(
         name = "create-service-account",
-        about = "Creates a service account",
-        long_about = "Creates a service account. It has no credential yet: give a `WORKLOAD` one a federated credential, an `EXTERNAL` one a key. Needs `iam.service_account.create` on the organization."
+        about = "Creates a service account in an organization or a project",
+        long_about = "Creates a service account in an organization or a project. It has no credential yet: give a `WORKLOAD` one a federated credential, an `EXTERNAL` one a key. Needs `iam.service_account.create` on the organization or the project."
     )]
     CreateServiceAccount(CreateServiceAccountArgs),
     #[command(
         name = "delete-service-account",
         about = "Deletes a service account for good: its credential is refused from then on, an access token it already holds is refused on its next request, and every role binding it holds, in any organization, is removed",
-        long_about = "Deletes a service account for good: its credential is refused from then on, an access token it already holds is refused on its next request, and every role binding it holds, in any organization, is removed. It stays readable as `DELETED`. Deleting a deleted service account succeeds. Needs `iam.service_account.revoke` on the organization."
+        long_about = "Deletes a service account for good: its credential is refused from then on, an access token it already holds is refused on its next request, and every role binding it holds, in any organization, is removed. It stays readable as `DELETED`. Deleting a deleted service account succeeds. Needs `iam.service_account.revoke` on the service account."
     )]
     DeleteServiceAccount(DeleteServiceAccountArgs),
     #[command(
         name = "get-service-account-key",
         about = "Returns a service account key's public metadata, deleted or not; never its private key",
-        long_about = "Returns a service account key's public metadata, deleted or not; never its private key. Needs `iam.service_account_key.get` on the organization."
+        long_about = "Returns a service account key's public metadata, deleted or not; never its private key. Needs `iam.service_account_key.get` on the service account."
     )]
     GetServiceAccountKey(GetServiceAccountKeyArgs),
     #[command(
         name = "list-service-account-keys",
         about = "Lists a service account's keys, oldest first, by their public metadata; never a private key",
-        long_about = "Lists a service account's keys, oldest first, by their public metadata; never a private key. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account_key.list` on the organization."
+        long_about = "Lists a service account's keys, oldest first, by their public metadata; never a private key. Deleted ones are listed only when `--show-deleted` is set. Needs `iam.service_account_key.list` on the service account."
     )]
     ListServiceAccountKeys(ListServiceAccountKeysArgs),
     #[command(
         name = "create-service-account-key",
         about = "Creates an `ES256` key for an active `EXTERNAL` service account and returns its private key in `credentialsFile`, in this response only: store it now",
-        long_about = "Creates an `ES256` key for an active `EXTERNAL` service account and returns its private key in `credentialsFile`, in this response only: store it now. Whoever holds the file acts as the service account, so creating a key needs `iam.service_account_key.create` and `iam.service_account.act_as` on the organization. A service account has at most 10 keys that aren't deleted; an 11th is refused with `CONFLICT`. A `WORKLOAD` service account never has a key: it is refused with `INVALID_ARGUMENT`."
+        long_about = "Creates an `ES256` key for an active `EXTERNAL` service account and returns its private key in `credentialsFile`, in this response only: store it now. Whoever holds the file acts as the service account, so creating a key needs `iam.service_account_key.create` and `iam.service_account.act_as` on the service account. A service account has at most 10 keys that aren't deleted; an 11th is refused with `CONFLICT`. A `WORKLOAD` service account never has a key: it is refused with `INVALID_ARGUMENT`."
     )]
     CreateServiceAccountKey(CreateServiceAccountKeyArgs),
     #[command(
         name = "delete-service-account-key",
         about = "Deletes a service account key: no assertion signed with it is exchanged from then on",
-        long_about = "Deletes a service account key: no assertion signed with it is exchanged from then on. It stays readable as `DELETED`. Deleting a deleted one succeeds. Needs `iam.service_account_key.delete` on the organization."
+        long_about = "Deletes a service account key: no assertion signed with it is exchanged from then on. It stays readable as `DELETED`. Deleting a deleted one succeeds. Needs `iam.service_account_key.delete` on the service account."
     )]
     DeleteServiceAccountKey(DeleteServiceAccountKeyArgs),
     #[command(
@@ -501,7 +501,7 @@ pub struct GetFederatedCredentialArgs {
     pub service_account: Option<String>,
     /// The federated credential to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
     #[arg(long = "federated-credential", value_name = "FEDERATED_CREDENTIAL")]
     pub federated_credential: String,
 }
@@ -532,6 +532,7 @@ async fn get_federated_credential(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
+                "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
             ],
             &["iam"],
             "federated-credential",
@@ -541,6 +542,7 @@ async fn get_federated_credential(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
+                "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
             ],
             &["iam"],
             "federated-credential",
@@ -780,7 +782,7 @@ pub struct DeleteFederatedCredentialArgs {
     pub service_account: Option<String>,
     /// The federated credential to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
     #[arg(long = "federated-credential", value_name = "FEDERATED_CREDENTIAL")]
     pub federated_credential: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -817,6 +819,7 @@ async fn delete_federated_credential(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
+                "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
             ],
             &["iam"],
             "federated-credential",
@@ -826,6 +829,7 @@ async fn delete_federated_credential(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
+                "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
             ],
             &["iam"],
             "federated-credential",
@@ -874,7 +878,7 @@ pub struct GetHmacKeyArgs {
     pub service_account: Option<String>,
     /// The key to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
 }
@@ -905,6 +909,7 @@ async fn get_hmac_key(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -914,6 +919,7 @@ async fn get_hmac_key(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -1125,7 +1131,7 @@ pub struct RotateHmacKeyArgs {
     pub service_account: Option<String>,
     /// The key to replace.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -1164,6 +1170,7 @@ async fn rotate_hmac_key(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -1173,6 +1180,7 @@ async fn rotate_hmac_key(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -1208,7 +1216,7 @@ pub struct DeleteHmacKeyArgs {
     pub service_account: Option<String>,
     /// The key to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -1245,6 +1253,7 @@ async fn delete_hmac_key(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -1254,6 +1263,7 @@ async fn delete_hmac_key(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
+                "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
             ],
             &["iam"],
             "hmac-key",
@@ -1960,13 +1970,6 @@ async fn call_get_role_binding(
 }
 /// The flags of `list-role-bindings`.
 #[derive(clap::Args, Debug)]
-#[command(
-    group(
-        clap::ArgGroup::new(
-            "project_or_service_account"
-        ).multiple(false).args(["project", "service_account"])
-    )
-)]
 pub struct ListRoleBindingsArgs {
     /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
     #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
@@ -1994,21 +1997,12 @@ pub struct ListRoleBindingsArgs {
     /// Without `--page-size` or `--page-token`, every page is listed.
     #[arg(long = "page-token")]
     pub page_token: Option<String>,
-    /// Only the bindings limited to this service account, by its full name,
-    /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`.
-    /// Every binding, whatever its scope, when empty. Can't be set together
-    /// with `--project`: no binding is limited to both.
-    ///
-    /// Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.
-    #[arg(long = "service-account", value_name = "NAME")]
-    pub service_account: Option<String>,
     /// Only the active bindings that apply to this resource, by its full
     /// name, such as
     /// `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`:
     /// those that list it in `resources`, and those with `resources` empty on
     /// the organization or on the resource's project, which cover it as a
-    /// whole. A binding on a service account applies to no resource here, and
-    /// a pending binding to none until it is active. Every binding when empty.
+    /// whole. A pending binding applies to none until it is active. Every binding when empty.
     /// Combines with the other filters. Refused with `BAD_REQUEST` when it
     /// isn't a full name or names a kind of resource a binding can't list:
     /// only the bindings on its organization or project apply to such a
@@ -2040,25 +2034,12 @@ async fn list_role_bindings(
         }
         None => String::new(),
     };
-    let service_account = match args.service_account.as_deref() {
-        Some(v) => {
-            reference(
-                &names,
-                &["organizations/{organization}/serviceAccounts/{service_account}"],
-                &["iam"],
-                "--service-account",
-                v,
-            )?
-        }
-        None => String::new(),
-    };
     let request = ::origincloud_iam::v1beta1::ListRoleBindingsRequest {
         parent,
         member: args.member.clone().unwrap_or_default(),
         project,
         page_size: args.page_size.unwrap_or_default(),
         page_token: args.page_token.clone().unwrap_or_default(),
-        service_account,
         resource: args.resource.clone().unwrap_or_default(),
     };
     let client = ctx.client()?;
@@ -2076,7 +2057,6 @@ async fn list_role_bindings(
                     "role",
                     "state",
                     "project",
-                    "serviceAccount",
                     "resources",
                     "createTime",
                 ],
@@ -2111,7 +2091,6 @@ async fn list_role_bindings(
                 "role",
                 "state",
                 "project",
-                "serviceAccount",
                 "resources",
                 "createTime",
             ],
@@ -2133,20 +2112,6 @@ async fn call_list_role_bindings(
 }
 /// The flags of `create-role-binding`.
 #[derive(clap::Args, Debug)]
-#[command(
-    group(
-        clap::ArgGroup::new(
-            "project_or_service_account"
-        ).multiple(false).args(["project", "service_account"])
-    )
-)]
-#[command(
-    group(
-        clap::ArgGroup::new(
-            "service_account_or_resources"
-        ).multiple(false).args(["service_account", "resource"])
-    )
-)]
 pub struct CreateRoleBindingArgs {
     /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
     #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
@@ -2175,25 +2140,11 @@ pub struct CreateRoleBindingArgs {
     /// The full name of the project the binding is limited to, one of the
     /// organization's: `//resourcemanager.origincloudapis.eu/projects/{project}`.
     /// Empty for a binding on the whole organization, which covers every
-    /// project in it, and for a binding on one service account.
+    /// project in it.
     ///
     /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
     #[arg(long = "project", value_name = "NAME")]
     pub project: Option<String>,
-    /// The full name of the service account the binding is limited to, one of
-    /// the organization's active accounts:
-    /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`.
-    /// Such a binding grants its role on that account alone, and nothing on
-    /// the organization or its projects. Only a role whose every permission
-    /// acts on one service account can be bound so:
-    /// `roles/iam.service-account-token-creator`, which lets the member get an
-    /// access token for that account and no other. Empty for a binding on the
-    /// whole organization or a project; never set together with `--project`.
-    /// The binding is removed when the account is deleted.
-    ///
-    /// Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`; not a relative name or an id.
-    #[arg(long = "service-account", value_name = "NAME")]
-    pub service_account: Option<String>,
     /// The full names of the resources the binding is limited to within its
     /// organization or project, such as
     /// `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`,
@@ -2202,8 +2153,7 @@ pub struct CreateRoleBindingArgs {
     /// organization or the project itself. Empty for a binding on its whole
     /// scope. Each entry must be a resource of the binding's organization, in
     /// the binding's project if `--project` is set, of a kind that can be
-    /// listed. Never set together with `--service-account`, nor on a pending
-    /// binding. A resource deleted after the binding was created stays listed,
+    /// listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
@@ -2253,24 +2203,11 @@ async fn create_role_binding(
         }
         None => String::new(),
     };
-    let service_account = match args.service_account.as_deref() {
-        Some(v) => {
-            reference(
-                &names,
-                &["organizations/{organization}/serviceAccounts/{service_account}"],
-                &["iam"],
-                "--service-account",
-                v,
-            )?
-        }
-        None => String::new(),
-    };
     unique(&args.resource, "--resource")?;
     let role_binding = ::origincloud_iam::v1beta1::RoleBinding {
         member: args.member.clone(),
         role,
         project,
-        service_account,
         resources: args.resource.clone(),
         ..::core::default::Default::default()
     };
@@ -2393,8 +2330,7 @@ pub struct UpdateRoleBindingArgs {
     /// organization or the project itself. Empty for a binding on its whole
     /// scope. Each entry must be a resource of the binding's organization, in
     /// the binding's project if `project` is set, of a kind that can be
-    /// listed. Never set together with `serviceAccount`, nor on a pending
-    /// binding. A resource deleted after the binding was created stays listed,
+    /// listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
     /// The one field UpdateRoleBinding changes.
     ///
@@ -2477,7 +2413,7 @@ pub struct GetServiceAccountArgs {
     pub organization: Option<String>,
     /// The service account to return.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: String,
 }
@@ -2494,14 +2430,20 @@ async fn get_service_account(
         )?;
     names
         .learn(
-            &["organizations/{organization}/serviceAccounts/{service_account}"],
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service-account",
             Some(args.service_account.as_str()),
         )?;
     let name = names
         .target(
-            &["organizations/{organization}/serviceAccounts/{service_account}"],
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service-account",
             args.service_account.as_str(),
@@ -2692,7 +2634,7 @@ pub struct DeleteServiceAccountArgs {
     pub organization: Option<String>,
     /// The service account to delete.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -2715,14 +2657,20 @@ async fn delete_service_account(
         )?;
     names
         .learn(
-            &["organizations/{organization}/serviceAccounts/{service_account}"],
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service-account",
             Some(args.service_account.as_str()),
         )?;
     let name = names
         .target(
-            &["organizations/{organization}/serviceAccounts/{service_account}"],
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service-account",
             args.service_account.as_str(),
@@ -2770,7 +2718,7 @@ pub struct GetServiceAccountKeyArgs {
     pub service_account: Option<String>,
     /// The key to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
 }
@@ -2801,6 +2749,7 @@ async fn get_service_account_key(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
+                "projects/{project}/serviceAccounts/{service_account}/keys/{key}",
             ],
             &["iam"],
             "key",
@@ -2810,6 +2759,7 @@ async fn get_service_account_key(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
+                "projects/{project}/serviceAccounts/{service_account}/keys/{key}",
             ],
             &["iam"],
             "key",
@@ -3045,7 +2995,7 @@ pub struct DeleteServiceAccountKeyArgs {
     pub service_account: Option<String>,
     /// The key to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}`.
+    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -3082,6 +3032,7 @@ async fn delete_service_account_key(
         .learn(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
+                "projects/{project}/serviceAccounts/{service_account}/keys/{key}",
             ],
             &["iam"],
             "key",
@@ -3091,6 +3042,7 @@ async fn delete_service_account_key(
         .target(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
+                "projects/{project}/serviceAccounts/{service_account}/keys/{key}",
             ],
             &["iam"],
             "key",

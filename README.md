@@ -341,6 +341,8 @@ A group per service of the API:
   provider's token, such as a CI job's OIDC token, into the access token of
   a service account whose federated credential trusts it
   (`assume-service-account --oidc-token-file`). It needs no login.
+- `origin kubernetes`: Kubernetes clusters, a project's in a region, and
+  their node pools.
 - `origin kms`: encryption and signing keys, kept by the platform, and
   their versions and public keys; encrypting, decrypting, signing and data
   keys; and the grants that let a platform host use a key.

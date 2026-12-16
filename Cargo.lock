@@ -1739,6 +1739,7 @@ dependencies = [
  "origincloud-dns",
  "origincloud-iam",
  "origincloud-kms",
+ "origincloud-kubernetes",
  "origincloud-location",
  "origincloud-mcp",
  "origincloud-network",

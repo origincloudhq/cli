@@ -330,6 +330,38 @@ pub enum Commands {
     )]
     DeleteListener(DeleteListenerArgs),
     #[command(
+        name = "get-network-load-balancer-security-group-association",
+        about = "Returns a network load balancer's security group association",
+        long_about = "Returns a network load balancer's security group association."
+    )]
+    GetNetworkLoadBalancerSecurityGroupAssociation(
+        GetNetworkLoadBalancerSecurityGroupAssociationArgs,
+    ),
+    #[command(
+        name = "list-network-load-balancer-security-group-associations",
+        about = "Lists a network load balancer's security group associations, oldest first",
+        long_about = "Lists a network load balancer's security group associations, oldest first."
+    )]
+    ListNetworkLoadBalancerSecurityGroupAssociations(
+        ListNetworkLoadBalancerSecurityGroupAssociationsArgs,
+    ),
+    #[command(
+        name = "create-network-load-balancer-security-group-association",
+        about = "Associates a security group with a network load balancer",
+        long_about = "Associates a security group with a network load balancer. The group has to be in the load balancer's VPC; any other is refused with `INVALID_ARGUMENT`. Refused with `FAILED_PRECONDITION` when the load balancer is associated with that group. From the first association on, the load balancer admits only the clients an ingress rule of one of its groups allows. The operation is done once the change is recorded."
+    )]
+    CreateNetworkLoadBalancerSecurityGroupAssociation(
+        CreateNetworkLoadBalancerSecurityGroupAssociationArgs,
+    ),
+    #[command(
+        name = "delete-network-load-balancer-security-group-association",
+        about = "Removes a security group from a network load balancer",
+        long_about = "Removes a security group from a network load balancer. Without any, the load balancer admits every source again. The operation is done once the change is recorded."
+    )]
+    DeleteNetworkLoadBalancerSecurityGroupAssociation(
+        DeleteNetworkLoadBalancerSecurityGroupAssociationArgs,
+    ),
+    #[command(
         name = "get-resolver-policy",
         about = "Returns a resolver policy",
         long_about = "Returns a resolver policy."
@@ -840,6 +872,18 @@ pub async fn run(
         Commands::CreateListener(args) => create_listener(ctx, args).await,
         Commands::UpdateListener(args) => update_listener(ctx, args).await,
         Commands::DeleteListener(args) => delete_listener(ctx, args).await,
+        Commands::GetNetworkLoadBalancerSecurityGroupAssociation(args) => {
+            get_network_load_balancer_security_group_association(ctx, args).await
+        }
+        Commands::ListNetworkLoadBalancerSecurityGroupAssociations(args) => {
+            list_network_load_balancer_security_group_associations(ctx, args).await
+        }
+        Commands::CreateNetworkLoadBalancerSecurityGroupAssociation(args) => {
+            create_network_load_balancer_security_group_association(ctx, args).await
+        }
+        Commands::DeleteNetworkLoadBalancerSecurityGroupAssociation(args) => {
+            delete_network_load_balancer_security_group_association(ctx, args).await
+        }
         Commands::GetResolverPolicy(args) => get_resolver_policy(ctx, args).await,
         Commands::ListResolverPolicies(args) => list_resolver_policies(ctx, args).await,
         Commands::CreateResolverPolicy(args) => create_resolver_policy(ctx, args).await,
@@ -5723,6 +5767,428 @@ async fn call_delete_listener(
 > {
     ::origincloud_network::v1beta1::ListenerClient::new(client.sdk())
         .delete_listener(request)
+        .await
+}
+/// The flags of `get-network-load-balancer-security-group-association`.
+#[derive(clap::Args, Debug)]
+pub struct GetNetworkLoadBalancerSecurityGroupAssociationArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`. Needed unless `--security-group-association` is given a whole name, which has it.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: Option<String>,
+    /// The association to return.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--network-load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}`.
+    #[arg(
+        long = "security-group-association",
+        value_name = "SECURITY_GROUP_ASSOCIATION"
+    )]
+    pub security_group_association: String,
+}
+async fn get_network_load_balancer_security_group_association(
+    ctx: &Context<'_>,
+    args: GetNetworkLoadBalancerSecurityGroupAssociationArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}",
+            ],
+            &["network"],
+            "security-group-association",
+            Some(args.security_group_association.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}",
+            ],
+            &["network"],
+            "security-group-association",
+            args.security_group_association.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::GetNetworkLoadBalancerSecurityGroupAssociationRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_network_load_balancer_security_group_association(
+            &client,
+            request,
+        )
+        .await
+        .map_err(api_error)?;
+    json(
+        &response,
+        "origincloud.network.v1beta1.NetworkLoadBalancerSecurityGroupAssociation",
+    )
+}
+async fn call_get_network_load_balancer_security_group_association(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::GetNetworkLoadBalancerSecurityGroupAssociationRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociation,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociationClient::new(
+            client.sdk(),
+        )
+        .get_network_load_balancer_security_group_association(request)
+        .await
+}
+/// The flags of `list-network-load-balancer-security-group-associations`.
+#[derive(clap::Args, Debug)]
+pub struct ListNetworkLoadBalancerSecurityGroupAssociationsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(
+        long = "network-load-balancer",
+        value_name = "NETWORK_LOAD_BALANCER",
+        required = true
+    )]
+    pub network_load_balancer: Option<String>,
+    /// The most associations to return; the server clamps it, and 0 means
+    /// its default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_network_load_balancer_security_group_associations(
+    ctx: &Context<'_>,
+    args: ListNetworkLoadBalancerSecurityGroupAssociationsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    let parent = names
+        .name(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+        )?;
+    let request = ::origincloud_network::v1beta1::ListNetworkLoadBalancerSecurityGroupAssociationsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_network_load_balancer_security_group_associations(
+                &client,
+                request,
+            )
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "networkLoadBalancerSecurityGroupAssociations",
+                item: Some(
+                    "origincloud.network.v1beta1.NetworkLoadBalancerSecurityGroupAssociation",
+                ),
+                columns: &[],
+                parents: listed,
+                create: Some(
+                    "origin network create-network-load-balancer-security-group-association",
+                ),
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_network_load_balancer_security_group_associations(
+                &client,
+                request.clone(),
+            )
+            .await
+            .map_err(api_error)?;
+        items.extend(page.network_load_balancer_security_group_associations);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_network::v1beta1::ListNetworkLoadBalancerSecurityGroupAssociationsResponse {
+            network_load_balancer_security_group_associations: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "networkLoadBalancerSecurityGroupAssociations",
+            item: Some(
+                "origincloud.network.v1beta1.NetworkLoadBalancerSecurityGroupAssociation",
+            ),
+            columns: &[],
+            parents: listed,
+            create: Some(
+                "origin network create-network-load-balancer-security-group-association",
+            ),
+        },
+    )
+}
+async fn call_list_network_load_balancer_security_group_associations(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::ListNetworkLoadBalancerSecurityGroupAssociationsRequest,
+) -> ::core::result::Result<
+    ::origincloud_network::v1beta1::ListNetworkLoadBalancerSecurityGroupAssociationsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociationClient::new(
+            client.sdk(),
+        )
+        .list_network_load_balancer_security_group_associations(request)
+        .await
+}
+/// The flags of `create-network-load-balancer-security-group-association`.
+#[derive(clap::Args, Debug)]
+pub struct CreateNetworkLoadBalancerSecurityGroupAssociationArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`.
+    #[arg(
+        long = "network-load-balancer",
+        value_name = "NETWORK_LOAD_BALANCER",
+        required = true
+    )]
+    pub network_load_balancer: Option<String>,
+    /// The security group's full name, in the network load balancer's VPC.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`. A resource of another scope takes its full name.
+    #[arg(long = "security-group", value_name = "NAME")]
+    pub security_group: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_network_load_balancer_security_group_association(
+    ctx: &Context<'_>,
+    args: CreateNetworkLoadBalancerSecurityGroupAssociationArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    let parent = names
+        .name(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+        )?;
+    let security_group = reference(
+        &names,
+        &["projects/{project}/regions/{region}/securityGroups/{security_group}"],
+        &["network"],
+        "--security-group",
+        args.security_group.as_str(),
+    )?;
+    let network_load_balancer_security_group_association = ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociation {
+        security_group,
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_network::v1beta1::CreateNetworkLoadBalancerSecurityGroupAssociationRequest {
+        parent,
+        network_load_balancer_security_group_association: Some(
+            network_load_balancer_security_group_association,
+        ),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_network_load_balancer_security_group_association(
+            &client,
+            request,
+        )
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(
+        &result,
+        "origincloud.network.v1beta1.NetworkLoadBalancerSecurityGroupAssociation",
+    )
+}
+async fn call_create_network_load_balancer_security_group_association(
+    client: &ReadClient,
+    request: ::origincloud_network::v1beta1::CreateNetworkLoadBalancerSecurityGroupAssociationRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<
+        ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociation,
+    >,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociationClient::new(
+            client.sdk(),
+        )
+        .create_network_load_balancer_security_group_association(request)
+        .await
+}
+/// The flags of `delete-network-load-balancer-security-group-association`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteNetworkLoadBalancerSecurityGroupAssociationArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The network load balancer: its id, completed with `--project` and `--region`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}`. Needed unless `--security-group-association` is given a whole name, which has it.
+    #[arg(long = "network-load-balancer", value_name = "NETWORK_LOAD_BALANCER")]
+    pub network_load_balancer: Option<String>,
+    /// The association to remove.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--network-load-balancer`, or its full name, `//network.origincloudapis.eu/projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}`, or its relative name, `projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}`.
+    #[arg(
+        long = "security-group-association",
+        value_name = "SECURITY_GROUP_ASSOCIATION"
+    )]
+    pub security_group_association: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_network_load_balancer_security_group_association(
+    ctx: &Context<'_>,
+    args: DeleteNetworkLoadBalancerSecurityGroupAssociationArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("network_load_balancer", args.network_load_balancer.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}",
+            &["network"],
+            "network_load_balancer",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}",
+            ],
+            &["network"],
+            "security-group-association",
+            Some(args.security_group_association.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/networkLoadBalancers/{network_load_balancer}/securityGroupAssociations/{security_group_association}",
+            ],
+            &["network"],
+            "security-group-association",
+            args.security_group_association.as_str(),
+        )?;
+    let request = ::origincloud_network::v1beta1::DeleteNetworkLoadBalancerSecurityGroupAssociationRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "network load balancer security group association",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_network_load_balancer_security_group_association(
+            &client,
+            request,
+        )
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("network load balancer security group association", &deleted_name))
+}
+async fn call_delete_network_load_balancer_security_group_association(
+    client: &ConfirmedClient,
+    request: ::origincloud_network::v1beta1::DeleteNetworkLoadBalancerSecurityGroupAssociationRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_network::v1beta1::NetworkLoadBalancerSecurityGroupAssociationClient::new(
+            client.sdk(),
+        )
+        .delete_network_load_balancer_security_group_association(request)
         .await
 }
 /// The flags of `get-resolver-policy`.
