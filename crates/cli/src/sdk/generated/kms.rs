@@ -20,37 +20,37 @@ pub enum Commands {
     #[command(
         name = "get-grant",
         about = "Returns a grant that hasn't expired; an expired one is `NOT_FOUND`",
-        long_about = "Returns a grant that hasn't expired; an expired one is `NOT_FOUND`. A grant made moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable, until its zone's change arrives. Needs `kms.grant.get` on the project."
+        long_about = "Returns a grant that hasn't expired; an expired one is `NOT_FOUND`. A grant made moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable, until its zone's change arrives. Needs `kms.grant.get` on the key."
     )]
     GetGrant(GetGrantArgs),
     #[command(
         name = "list-grants",
         about = "Lists a key's grants that haven't expired, in every zone, ordered by name",
-        long_about = "Lists a key's grants that haven't expired, in every zone, ordered by name. A grant made moments ago may be missing from the list until its zone's change arrives. Needs `kms.grant.list` on the project."
+        long_about = "Lists a key's grants that haven't expired, in every zone, ordered by name. A grant made moments ago may be missing from the list until its zone's change arrives. Needs `kms.grant.list` on the key."
     )]
     ListGrants(ListGrantsArgs),
     #[command(
         name = "create-grant",
         about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key",
-        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key. Needs `kms.grant.create` on the project."
+        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key. Needs `kms.grant.create` on the key."
     )]
     CreateGrant(CreateGrantArgs),
     #[command(
         name = "renew-grant",
         about = "Extends a grant that hasn't expired to `--ttl` from now",
-        long_about = "Extends a grant that hasn't expired to `--ttl` from now. An expired grant isn't renewed: `CONFLICT`, and a new one is made instead. A grant whose encryption context was retired on the key since isn't renewed either: `FORBIDDEN`. Needs `kms.grant.update` on the project."
+        long_about = "Extends a grant that hasn't expired to `--ttl` from now. An expired grant isn't renewed: `CONFLICT`, and a new one is made instead. A grant whose encryption context was retired on the key since isn't renewed either: `FORBIDDEN`. Needs `kms.grant.update` on the key."
     )]
     RenewGrant(RenewGrantArgs),
     #[command(
         name = "delete-grant",
         about = "Ends a grant before it expires: from then on it opens nothing",
-        long_about = "Ends a grant before it expires: from then on it opens nothing. Needs `kms.grant.delete` on the project."
+        long_about = "Ends a grant before it expires: from then on it opens nothing. Needs `kms.grant.delete` on the key."
     )]
     DeleteGrant(DeleteGrantArgs),
     #[command(
         name = "get-key",
         about = "Returns a key, deleted or not",
-        long_about = "Returns a key, deleted or not. Needs `kms.key.get` on the project."
+        long_about = "Returns a key, deleted or not. Needs `kms.key.get` on the key."
     )]
     GetKey(GetKeyArgs),
     #[command(
@@ -68,61 +68,61 @@ pub enum Commands {
     #[command(
         name = "update-key",
         about = "Enables or disables a key, or changes its tags: `--state` and `--tag` are the fields it changes",
-        long_about = "Enables or disables a key, or changes its tags: `--state` and `--tag` are the fields it changes. A disabled key refuses every operation but GetPublicKey with `CONFLICT` until it is enabled again. Setting the state or the tags the key has already succeeds and changes nothing. A deleted key can't be changed: undelete it first. A key the platform manages (`platformManaged`) is refused with `FORBIDDEN`, even when the request would change nothing. Needs `kms.key.update` on the project."
+        long_about = "Enables or disables a key, or changes its tags: `--state` and `--tag` are the fields it changes. A disabled key refuses every operation but GetPublicKey with `CONFLICT` until it is enabled again. Setting the state or the tags the key has already succeeds and changes nothing. A deleted key can't be changed: undelete it first. A key the platform manages (`platformManaged`) is refused with `FORBIDDEN`, even when the request would change nothing. Needs `kms.key.update` on the key."
     )]
     UpdateKey(UpdateKeyArgs),
     #[command(
         name = "delete-key",
         about = "Deletes a key: it becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`",
-        long_about = "Deletes a key: it becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`. Until then UndeleteKey restores it, disabled. After it, nothing it encrypted can ever be decrypted again. Deleting a deleted key succeeds and changes nothing. A key the platform manages is refused with `FORBIDDEN`, deleted or not. Needs `kms.key.delete` on the project."
+        long_about = "Deletes a key: it becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`. Until then UndeleteKey restores it, disabled. After it, nothing it encrypted can ever be decrypted again. Deleting a deleted key succeeds and changes nothing. A key the platform manages is refused with `FORBIDDEN`, deleted or not. Needs `kms.key.delete` on the key."
     )]
     DeleteKey(DeleteKeyArgs),
     #[command(
         name = "undelete-key",
         about = "Restores a deleted key whose material isn't destroyed yet: it becomes `DISABLED`, to be enabled with UpdateKey",
-        long_about = "Restores a deleted key whose material isn't destroyed yet: it becomes `DISABLED`, to be enabled with UpdateKey. Refused with `CONFLICT` for a key that isn't deleted, or whose `purgeTime` has passed, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.undelete` on the project, which `kms.key.delete` doesn't include."
+        long_about = "Restores a deleted key whose material isn't destroyed yet: it becomes `DISABLED`, to be enabled with UpdateKey. Refused with `CONFLICT` for a key that isn't deleted, or whose `purgeTime` has passed, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.undelete` on the key, which `kms.key.delete` doesn't include."
     )]
     UndeleteKey(UndeleteKeyArgs),
     #[command(
         name = "rotate-key",
         about = "Adds a new version to a key and makes it the primary: new ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable",
-        long_about = "Adds a new version to a key and makes it the primary: new ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable. Refused with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.rotate` on the project."
+        long_about = "Adds a new version to a key and makes it the primary: new ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable. Refused with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.rotate` on the key."
     )]
     RotateKey(RotateKeyArgs),
     #[command(
         name = "retire-encryption-context",
         about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`",
-        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the project, which no customer role holds.\n\nA ciphertext made under the context never decrypts again, wherever a copy of it is kept. It can't be undone, so it needs `--yes`."
+        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the key, which no customer role holds.\n\nA ciphertext made under the context never decrypts again, wherever a copy of it is kept. It can't be undone, so it needs `--yes`."
     )]
     RetireEncryptionContext(RetireEncryptionContextArgs),
     #[command(
         name = "encrypt",
         about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context",
-        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, with `BAD_REQUEST` for a signing key, and with `FORBIDDEN` under a context retired on the key. Needs `kms.key.encrypt` on the project."
+        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, with `BAD_REQUEST` for a signing key, and with `FORBIDDEN` under a context retired on the key. Needs `kms.key.encrypt` on the key."
     )]
     Encrypt(EncryptArgs),
     #[command(
         name = "decrypt",
         about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context",
-        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` under a context retired on the key, whatever the ciphertext. Needs `kms.key.decrypt` on the project."
+        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` under a context retired on the key, whatever the ciphertext. Needs `kms.key.decrypt` on the key."
     )]
     Decrypt(DecryptArgs),
     #[command(
         name = "generate-data-key",
         about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context",
-        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Refused with `FORBIDDEN` under a context retired on the key. Needs `kms.key.generate_data_key` on the project."
+        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Refused with `FORBIDDEN` under a context retired on the key. Needs `kms.key.generate_data_key` on the key."
     )]
     GenerateDataKey(GenerateDataKeyArgs),
     #[command(
         name = "sign",
         about = "Signs up to 64 KiB with a signing key's primary version, or the version `--key-version` names",
-        long_about = "Signs up to 64 KiB with a signing key's primary version, or the version `--key-version` names. ECDSA hashes the data with SHA-256 itself: send the data, not a digest. Refused with `CONFLICT` for a key that isn't enabled, and with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.sign` on the project."
+        long_about = "Signs up to 64 KiB with a signing key's primary version, or the version `--key-version` names. ECDSA hashes the data with SHA-256 itself: send the data, not a digest. Refused with `CONFLICT` for a key that isn't enabled, and with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.sign` on the key."
     )]
     Sign(SignArgs),
     #[command(
         name = "get-public-key",
         about = "Returns a signing key version's public key, to verify its signatures with",
-        long_about = "Returns a signing key version's public key, to verify its signatures with. Answered for a disabled or deleted key too, until its material is destroyed. Refused with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.get_public_key` on the project."
+        long_about = "Returns a signing key version's public key, to verify its signatures with. Answered for a disabled or deleted key too, until its material is destroyed. Refused with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.get_public_key` on the key."
     )]
     GetPublicKey(GetPublicKeyArgs),
 }
