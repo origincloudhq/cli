@@ -146,7 +146,7 @@ pub enum Commands {
     #[command(
         name = "list-role-bindings",
         about = "Lists role bindings, oldest first, optionally only a member's, or only those that apply to one resource",
-        long_about = "Lists role bindings, oldest first, optionally only a member's, or only those that apply to one resource.\n\nWith an organization as the parent, lists every binding in it, active and pending: the organization's own and those of each of its projects. That list can be limited to one project's with `--project`. Needs `iam.member.list` on the organization.\n\nWith a project as the parent, lists that project's bindings alone, never the organization's, though those apply in the project too. Needs `iam.member.list` on the project; `--project` must be empty.\n\nWith the parent `organizations/-`, lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
+        long_about = "Lists role bindings, oldest first, optionally only a member's, or only those that apply to one resource.\n\nWith an organization as the parent, lists every binding in it, active and pending: the organization's own and those of each of its projects. That list can be limited to one project's with `--filter-project`. Needs `iam.member.list` on the organization.\n\nWith a project as the parent, lists that project's bindings alone, never the organization's, though those apply in the project too. Needs `iam.member.list` on the project; `--filter-project` must be empty.\n\nWith the parent `organizations/-`, lists the caller's own active bindings in every organization and needs no permission; `--member` must be empty there."
     )]
     ListRoleBindings(ListRoleBindingsArgs),
     #[command(
@@ -1486,7 +1486,18 @@ async fn call_get_role(
 }
 /// The flags of `list-roles`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListRolesArgs {
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this, `--project`, or neither.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this, `--organization`, or neither.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The most custom roles to return: at most 100, and 0 means 50. The
     /// predefined roles come in one page.
     ///
@@ -1510,11 +1521,32 @@ async fn list_roles(
     ctx: &Context<'_>,
     args: ListRolesArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else if args.project.is_some() {
+        names.name("projects/{project}")?
+    } else {
+        String::new()
+    };
     let request = ::origincloud_iam::v1beta1::ListRolesRequest {
+        parent,
         page_size: args.page_size.unwrap_or_default(),
         page_token: args.page_token.clone().unwrap_or_default(),
         show_deleted: args.show_deleted.unwrap_or_default(),
-        ..::core::default::Default::default()
     };
     let client = ctx.client()?;
     let listed: Vec<String> = vec![request.parent.clone()];
@@ -1566,7 +1598,20 @@ async fn call_list_roles(
 }
 /// The flags of `create-role`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "parent"
+        ).required(true).multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateRoleArgs {
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The role's id, the last segment of its name: a lowercase letter, then
     /// 2 to 63 lowercase letters, digits, `_`, `.` or `-`, such as `deployer`
     /// or `ci.read-only`.
@@ -1606,7 +1651,25 @@ async fn create_role(
     ctx: &Context<'_>,
     args: CreateRoleArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let names = ctx.names(&[]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else {
+        names.name("projects/{project}")?
+    };
     let included_permissions = args
         .included_permission
         .iter()
@@ -1626,10 +1689,10 @@ async fn create_role(
         ..::core::default::Default::default()
     };
     let request = ::origincloud_iam::v1beta1::CreateRoleRequest {
+        parent,
         role_id: args.role_id.clone(),
         role: Some(role),
         request_id: args.request_id.clone().unwrap_or_default(),
-        ..::core::default::Default::default()
     };
     let client = ctx.client()?;
     let response = call_create_role(&client, request).await.map_err(api_error)?;
@@ -1976,10 +2039,20 @@ async fn call_get_role_binding(
 }
 /// The flags of `list-role-bindings`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "parent"
+        ).required(true).multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListRoleBindingsArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
-    #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// Only the bindings of this member, by its full name, as a binding's
     /// `--member` names it, or a pending binding's `user:{email}`, matched
     /// without regard to case. Every member's when empty.
@@ -1991,8 +2064,8 @@ pub struct ListRoleBindingsArgs {
     /// empty when the parent is a project.
     ///
     /// Its id or its relative name, `projects/{project}`, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`.
-    #[arg(long = "project", value_name = "NAME")]
-    pub project: Option<String>,
+    #[arg(long = "filter-project", value_name = "NAME", conflicts_with = "project")]
+    pub filter_project: Option<String>,
     /// The most bindings to return; the server clamps it, and 0 means its
     /// default.
     ///
@@ -2021,21 +2094,32 @@ async fn list_role_bindings(
     ctx: &Context<'_>,
     args: ListRoleBindingsArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
-    let parent = names.name("organizations/{organization}")?;
-    let project = match args.project.as_deref() {
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else {
+        names.name("projects/{project}")?
+    };
+    let filter_project = match args.filter_project.as_deref() {
         Some(v) => {
             reference(
                 &names,
                 &["projects/{project}"],
                 &["resourcemanager"],
-                "--project",
+                "--filter-project",
                 v,
             )?
         }
@@ -2044,7 +2128,7 @@ async fn list_role_bindings(
     let request = ::origincloud_iam::v1beta1::ListRoleBindingsRequest {
         parent,
         member: args.member.clone().unwrap_or_default(),
-        project,
+        project: filter_project,
         page_size: args.page_size.unwrap_or_default(),
         page_token: args.page_token.clone().unwrap_or_default(),
         resource: args.resource.clone().unwrap_or_default(),
@@ -2058,7 +2142,15 @@ async fn list_role_bindings(
             Listing {
                 field: "roleBindings",
                 item: Some("origincloud.iam.v1beta1.RoleBinding"),
-                columns: &["name", "member", "role", "state", "resources", "createTime"],
+                columns: &[
+                    "name",
+                    "name:project",
+                    "member",
+                    "role",
+                    "state",
+                    "resources",
+                    "createTime",
+                ],
                 parents: listed,
                 create: Some("origin iam create-role-binding"),
             },
@@ -2084,7 +2176,15 @@ async fn list_role_bindings(
         Listing {
             field: "roleBindings",
             item: Some("origincloud.iam.v1beta1.RoleBinding"),
-            columns: &["name", "member", "role", "state", "resources", "createTime"],
+            columns: &[
+                "name",
+                "name:project",
+                "member",
+                "role",
+                "state",
+                "resources",
+                "createTime",
+            ],
             parents: listed,
             create: Some("origin iam create-role-binding"),
         },
@@ -2103,10 +2203,20 @@ async fn call_list_role_bindings(
 }
 /// The flags of `create-role-binding`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "parent"
+        ).required(true).multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateRoleBindingArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
-    #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The full name of who holds the role: a user,
     /// `//iam.origincloudapis.eu/users/{user}`, one of the organization's
     /// service accounts,
@@ -2154,14 +2264,25 @@ async fn create_role_binding(
     ctx: &Context<'_>,
     args: CreateRoleBindingArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
-    let parent = names.name("organizations/{organization}")?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else {
+        names.name("projects/{project}")?
+    };
     let role = reference(
         &names,
         &[
@@ -2448,10 +2569,20 @@ async fn call_get_service_account(
 }
 /// The flags of `list-service-accounts`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "parent"
+        ).required(true).multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListServiceAccountsArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
-    #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The most service accounts to return; the server clamps it, and 0 means
     /// its default.
     ///
@@ -2475,14 +2606,25 @@ async fn list_service_accounts(
     ctx: &Context<'_>,
     args: ListServiceAccountsArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
-    let parent = names.name("organizations/{organization}")?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else {
+        names.name("projects/{project}")?
+    };
     let request = ::origincloud_iam::v1beta1::ListServiceAccountsRequest {
         parent,
         page_size: args.page_size.unwrap_or_default(),
@@ -2545,10 +2687,20 @@ async fn call_list_service_accounts(
 }
 /// The flags of `create-service-account`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new(
+            "parent"
+        ).required(true).multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateServiceAccountArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`.
-    #[arg(long = "organization", value_name = "ORGANIZATION", required = true)]
+    /// The parent organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The parent project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// A name of your own, shown in the console; at most 100 characters.
     #[arg(long = "display-name")]
     pub display_name: String,
@@ -2567,14 +2719,25 @@ async fn create_service_account(
     ctx: &Context<'_>,
     args: CreateServiceAccountArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
-    let parent = names.name("organizations/{organization}")?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    let parent = if args.organization.is_some() {
+        names.name("organizations/{organization}")?
+    } else {
+        names.name("projects/{project}")?
+    };
     let service_account = ::origincloud_iam::v1beta1::ServiceAccount {
         display_name: args.display_name.clone(),
         r#type: args

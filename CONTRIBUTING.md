@@ -97,6 +97,13 @@ and every one-way change is refused without `--yes` before any request. The
 README describes the scheme for users; `generator/src/commands.rs` implements
 it.
 
+A method whose parent resource has several name patterns, each parent a
+resource at the root (`organizations/{organization}`, `projects/{project}`),
+takes one flag per parent, in a clap group allowing one, which is required
+when the parent is; neither flag has a default. A list's filter of the same
+name is `--filter-{name}` (`list-role-bindings --filter-project`). A parent
+nested deeper, such as a service account's keys', takes its first pattern.
+
 A resource name is checked as the SDK checks the names it sends
 (`origincloud_core::path_value`), never against an alphabet of the CLI's:
 each id is one segment, not empty, `.` or `..`, and without `/`, and
@@ -329,7 +336,9 @@ service, method and request field (`pvs`, `UpdateVolume`, `volume.size_gib`):
   as paths from the message through messages and lists of them; without
   one, the table has every field the message defines that fits in a cell,
   but its `urn`, its `creator` and its maps, and `wide` adds those after a
-  view's. Generation and the coverage test fail for a view of a message or
+  view's. A column `name:{part}` shows that part of the message's name
+  (`name:project` of a role binding), or what else the name is under, such
+  as `(organization)`. Generation and the coverage test fail for a view of a message or
   a field the API doesn't have.
 
 The changes that can't be undone, such as growing a volume, aren't in

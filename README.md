@@ -320,10 +320,14 @@ A group per service of the API:
 - `origin pvs`: the persistent volume service's volumes, snapshots and
   storage classes.
 - `origin resourcemanager`: organizations and projects, and their quotas.
-- `origin iam`: role bindings, which grant a role to a member
-  (`user:{email}` or `serviceAccount:{id}`) in an organization or one of its
-  projects; service accounts; the roles and permissions on offer, and which
-  permissions you hold; your user; and an organization's audit log.
+- `origin iam`: role bindings, which grant a role to a member (a user or a
+  service account) in an organization or one of its projects; service
+  accounts and custom roles, an organization's or a project's; the roles and
+  permissions on offer, and which permissions you hold; your user; and an
+  organization's audit log. `create-` and `list-role-bindings`,
+  `-service-accounts` and `-roles` take `--organization` or `--project`, and
+  `list-role-bindings --organization <id> --filter-project <id>` shows one
+  project's bindings in the organization's list.
 - `origin location`: the regions and zones, and which services each zone
   offers.
 - `origin billing`: billing accounts and the projects they pay for, payment
@@ -389,7 +393,10 @@ every method of the API, with the API's own descriptions as help:
     name given to one of these flags fills in the other parts, which must
     agree with any given (`--zone`); the request's path is always the
     relative name. A part without a default, such as `--instance`, is required
-    unless a whole name given to another flag has it.
+    unless a whole name given to another flag has it. Where a command's
+    parent is an organization or a project, such as
+    `origin iam create-role-binding`, `--organization` and `--project` are
+    its two forms: give one of them; neither has a default there.
   - **A reference** to another resource, such as `--source-snapshot`,
     `--storage-class` or `--key-pair`, is sent as a full name, as the API
     requires, and takes more than that in a flag or a key. A catalog entry,

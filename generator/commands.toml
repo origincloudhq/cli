@@ -85,9 +85,12 @@ answers in the VPCs it is attached to, each a VPC of the zone's project."""
 name = "iam"
 about = "Identity and access management: role bindings, service accounts, roles, permissions, your user and the audit log"
 details = """
-Role bindings, service accounts and the audit log are an organization's \
-(`--organization`); roles, permissions and your user are the same in every \
-organization. A role binding's member is a full name: a user's \
+A role binding grants in an organization or in one of its projects, its \
+parent, and a service account is an organization's or a project's: create \
+and list them with `--organization` or `--project`, and act on one by its \
+name, which says which. The audit log is an organization's; a custom role \
+is an organization's or a project's, and predefined roles, permissions and \
+your user are the same everywhere. A role binding's member is a full name: a user's \
 `//iam.origincloudapis.eu/users/{user}`, which `origin iam lookup-user` \
 finds from a verified email address, or a service account's \
 `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`. \
@@ -420,12 +423,12 @@ why = "Set tags with the resource's `origin network update-...` command and `--t
 [[retired]]
 group = "iam"
 command = "assign-role"
-why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`; `origin iam list-roles` lists the roles."
+why = "Use `origin iam create-role-binding --organization <id> --member <member> --role <role>`, the member by its full name, `//iam.origincloudapis.eu/users/<id>` (`origin iam lookup-user` finds it from an email address) or `//iam.origincloudapis.eu/organizations/<id>/serviceAccounts/<id>`, and `--project <id>` instead of `--organization` to grant in one project only; `origin iam list-roles` lists the roles."
 
 [[retired]]
 group = "iam"
 command = "revoke-role"
-why = "Use `origin iam delete-role-binding --organization <id> --role-binding <binding> --yes`; `origin iam list-role-bindings --organization <id> --member <member>` finds the binding."
+why = "Use `origin iam delete-role-binding --role-binding <name> --yes`; `origin iam list-role-bindings --organization <id> --member <member>` finds the binding and its name, `organizations/<id>/roleBindings/<id>` or, for a project's, `projects/<id>/roleBindings/<id>`."
 
 [[retired]]
 group = "iam"
@@ -455,7 +458,7 @@ why = "Use `origin iam list-role-bindings --organization <id>`: each binding nam
 [[retired]]
 group = "iam"
 command = "remove-member"
-why = "Delete each of the member's role bindings with `origin iam delete-role-binding --organization <id> --role-binding <binding> --yes`; `origin iam list-role-bindings --organization <id> --member <member>` lists them."
+why = "Delete each of the member's role bindings with `origin iam delete-role-binding --role-binding <name> --yes`; `origin iam list-role-bindings --organization <id> --member <member>` lists them, the projects' included, by name."
 
 [[retired]]
 group = "iam"
@@ -763,6 +766,8 @@ why = "The recipe's `--user-data` and this command's take the same forms, and th
 # that fits in a cell, but its creator and its maps; `wide` shows
 # all of those after a view's. Generation fails for a view naming a field
 # the message doesn't have, or one that doesn't fit in a cell.
+# `name:project` is the project in the message's name, or what else the name
+# is under, such as `(organization)`.
 [[view]]
 service = "compute"
 message = "Instance"
@@ -863,7 +868,7 @@ columns = ["name", "display_name", "state", "create_time"]
 [[view]]
 service = "iam"
 message = "RoleBinding"
-columns = ["name", "member", "role", "state", "resources", "create_time"]
+columns = ["name", "name:project", "member", "role", "state", "resources", "create_time"]
 
 [[view]]
 service = "iam"

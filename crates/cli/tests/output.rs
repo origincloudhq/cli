@@ -253,7 +253,8 @@ v2                   ERROR    16         gp1
 /// listed by member and role, with the resources one is limited to (a
 /// service account, for a grant on one account); a role and a resource by
 /// their ids rather than their whole names. A project's binding is named
-/// under the project.
+/// under the project, which the table reads from its name; an
+/// organization's own says so.
 #[tokio::test(flavor = "multi_thread")]
 async fn role_bindings_are_listed_by_member_and_role() {
     const BINDINGS: &str = r#"{"roleBindings":[
@@ -280,11 +281,11 @@ async fn role_bindings_are_listed_by_member_and_role() {
     assert_eq!(
         text(&table.stdout),
         "\
-NAME   MEMBER                 ROLE                                STATE     RESOURCES    CREATE TIME
-rb-1   user:ada@example.com   owner                               PENDING
-rb-2   serviceAccount:sa-1    viewer                              ACTIVE
-rb-3   u-1                    iam.service-account-token-creator   ACTIVE    sa-1
-rb-4   serviceAccount:sa-2    secretmanager.secretAccessor        ACTIVE    db, stripe
+NAME   PROJECT          MEMBER                 ROLE                                STATE     RESOURCES    CREATE TIME
+rb-1   (organization)   user:ada@example.com   owner                               PENDING
+rb-2   p1               serviceAccount:sa-1    viewer                              ACTIVE
+rb-3   (organization)   u-1                    iam.service-account-token-creator   ACTIVE    sa-1
+rb-4   p1               serviceAccount:sa-2    secretmanager.secretAccessor        ACTIVE    db, stripe
 "
     );
     assert_eq!(
