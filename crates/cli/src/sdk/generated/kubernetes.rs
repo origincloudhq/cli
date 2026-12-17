@@ -43,8 +43,8 @@ pub enum Commands {
     UpdateCluster(UpdateClusterArgs),
     #[command(
         name = "delete-cluster",
-        about = "Deletes a cluster: its control plane, its endpoint and the data in its datastore, for good",
-        long_about = "Deletes a cluster: its control plane, its endpoint and the data in its datastore, for good. Needs `kubernetes.cluster.delete` on the cluster. The cluster is `DELETING` at once; the operation is done once it is gone, after which reading it answers `NOT_FOUND`."
+        about = "Deletes a cluster: its node pools and their nodes, then its control plane, its endpoint and the data in its datastore, for good",
+        long_about = "Deletes a cluster: its node pools and their nodes, then its control plane, its endpoint and the data in its datastore, for good. Needs `kubernetes.cluster.delete` on the cluster. The cluster and every one of its node pools are `DELETING` at once, and the pools' running operations fail; the control plane is removed only once no node pool is left, and `stateReason` says how far the delete has got. The operation is done once the cluster is gone, after which reading it answers `NOT_FOUND`. If a node pool can't be removed, the cluster is `FAILED`, naming the node pool and why, its control plane kept, and the operation fails; delete it again once that is resolved."
     )]
     DeleteCluster(DeleteClusterArgs),
     #[command(
@@ -53,6 +53,12 @@ pub enum Commands {
         long_about = "Issues break-glass credentials: a kubeconfig that signs in to the cluster as a cluster administrator with a client certificate, for when signing in with your Origin identity fails. The certificate is valid for at most one hour and names you as the Kubernetes user, in the `system:masters` group, which the cluster's own role bindings can't narrow. Every call issues a new certificate and is recorded in the organization's audit log. Needs `kubernetes.cluster.get_break_glass_credentials` on the cluster, which only `roles/kubernetes.admin` and `roles/owner` hold. The cluster must be `RUNNING` or `UPDATING`, and brought up since break-glass credentials exist; any other is refused with `CONFLICT`."
     )]
     GetBreakGlassCredentials(GetBreakGlassCredentialsArgs),
+    #[command(
+        name = "generate-node-join-token",
+        about = "Generates the token a node uses to join the cluster: a bootstrap token, with the cluster's endpoint and the certificate authority its API server's certificate is checked against",
+        long_about = "Generates the token a node uses to join the cluster: a bootstrap token, with the cluster's endpoint and the certificate authority its API server's certificate is checked against. A node's image calls it once, as it boots, and you don't need to call it yourself.\n\nOnly an instance of one of the cluster's node pools may call it, with its instance credential, running as the cluster's node service account. Any other caller is refused with `PERMISSION_DENIED`, a person's or a service account's own token included. Each instance gets one token, at its first call; a second call is refused with `FAILED_PRECONDITION`. So is a call for a cluster that isn't `RUNNING` or `UPDATING`, or for an instance that isn't starting or running, or whose node pool is being deleted.\n\nThe token is issued once per instance. It is removed from the cluster shortly after the instance's node has registered, and it expires 15 minutes after it was generated: until then the cluster accepts it, as it does any bootstrap token. It can only register a node: it belongs to the group the cluster binds node registration to, and to no other.\n\nAn instance whose call was answered but that didn't join, because the answer was lost or its boot failed after it, can't get another token: replace the instance. Its node pool doesn't replace it on its own."
+    )]
+    GenerateNodeJoinToken(GenerateNodeJoinTokenArgs),
     #[command(
         name = "get-node-pool",
         about = "Returns a node pool",
@@ -109,6 +115,9 @@ pub async fn run(
         Commands::DeleteCluster(args) => delete_cluster(ctx, args).await,
         Commands::GetBreakGlassCredentials(args) => {
             get_break_glass_credentials(ctx, args).await
+        }
+        Commands::GenerateNodeJoinToken(args) => {
+            generate_node_join_token(ctx, args).await
         }
         Commands::GetNodePool(args) => get_node_pool(ctx, args).await,
         Commands::ListNodePools(args) => list_node_pools(ctx, args).await,
@@ -599,6 +608,65 @@ async fn call_get_break_glass_credentials(
 > {
     ::origincloud_kubernetes::v1beta1::ClusterClient::new(client.sdk())
         .get_break_glass_credentials(request)
+        .await
+}
+/// The flags of `generate-node-join-token`.
+#[derive(clap::Args, Debug)]
+pub struct GenerateNodeJoinTokenArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The cluster the calling instance joins: the full name its user data
+    /// names.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}`.
+    #[arg(long = "cluster", value_name = "CLUSTER")]
+    pub cluster: String,
+}
+async fn generate_node_join_token(
+    ctx: &Context<'_>,
+    args: GenerateNodeJoinTokenArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/clusters/{cluster}"],
+            &["kubernetes"],
+            "cluster",
+            Some(args.cluster.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/clusters/{cluster}"],
+            &["kubernetes"],
+            "cluster",
+            args.cluster.as_str(),
+        )?;
+    let request = ::origincloud_kubernetes::v1beta1::GenerateNodeJoinTokenRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_generate_node_join_token(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.kubernetes.v1beta1.GenerateNodeJoinTokenResponse")
+}
+async fn call_generate_node_join_token(
+    client: &ReadClient,
+    request: ::origincloud_kubernetes::v1beta1::GenerateNodeJoinTokenRequest,
+) -> ::core::result::Result<
+    ::origincloud_kubernetes::v1beta1::GenerateNodeJoinTokenResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_kubernetes::v1beta1::ClusterClient::new(client.sdk())
+        .generate_node_join_token(request)
         .await
 }
 /// The flags of `get-node-pool`.
