@@ -1377,8 +1377,8 @@ mod tests {
 
     /// A parent with more than one pattern, each a resource at the root, is
     /// one flag per parent, one of them required; a list's filter of the
-    /// same name is `--filter-project`. A parent nested deeper takes its
-    /// first pattern.
+    /// same name is `--filter-project`. A nested parent whose patterns
+    /// differ in their root takes a flag per root.
     #[test]
     fn a_parent_of_several_patterns_is_one_flag_of_each() {
         let dir = api("pins/v1/pins.proto", PINS);
@@ -1423,7 +1423,77 @@ mod tests {
         assert!(flat.contains("project:filter_project,"), "{flat}");
         let notes = between("pubstructListNotesArgs", "asyncfnlist_notes(");
         assert!(notes.contains("puborganization:Option<String>,"), "{notes}");
-        assert!(!notes.contains("pubproject:"), "{notes}");
+        assert!(notes.contains("pubproject:Option<String>,"), "{notes}");
+    }
+
+    const CRATES: &str = r#"
+        syntax = "proto3";
+        package origincloud.pins.v1;
+        import "google/api/annotations.proto";
+        import "google/api/field_behavior.proto";
+        import "google/api/resource.proto";
+        // Pins.
+        service PinService {
+          // Gets a box.
+          rpc GetBox(GetBoxRequest) returns (Box) {
+            option (google.api.http) = {get: "/v1/{name=organizations/*/boxes/*}"};
+          }
+          // Lists a box's nails.
+          rpc ListNails(ListNailsRequest) returns (ListNailsResponse) {
+            option (google.api.http) = {get: "/v1/{parent=organizations/*/boxes/*}/nails"};
+          }
+        }
+        message Organization {
+          option (google.api.resource) = { type: "pins.origincloudapis.eu/Organization" pattern: "organizations/{organization}" };
+          string name = 1;
+        }
+        message Project {
+          option (google.api.resource) = { type: "pins.origincloudapis.eu/Project" pattern: "projects/{project}" };
+          string name = 1;
+        }
+        message Box {
+          option (google.api.resource) = {
+            type: "pins.origincloudapis.eu/Box"
+            pattern: "organizations/{organization}/boxes/{box}"
+            pattern: "projects/{project}/boxes/{box}"
+          };
+          string name = 1;
+        }
+        message Nail {
+          option (google.api.resource) = {
+            type: "pins.origincloudapis.eu/Nail"
+            pattern: "organizations/{organization}/boxes/{box}/nails/{nail}"
+            pattern: "projects/{project}/boxes/{box}/nails/{nail}"
+          };
+          string name = 1;
+        }
+        message GetBoxRequest {
+          string name = 1 [(google.api.field_behavior) = REQUIRED, (google.api.resource_reference).type = "pins.origincloudapis.eu/Box"];
+        }
+        message ListNailsRequest {
+          string parent = 1 [(google.api.field_behavior) = REQUIRED, (google.api.resource_reference).child_type = "pins.origincloudapis.eu/Nail"];
+        }
+        message ListNailsResponse { repeated Nail nails = 1; }
+    "#;
+
+    /// A name, or a nested parent, of patterns differing in their root
+    /// alone takes a flag per root, at most one, and completes a bare id
+    /// into the one given.
+    #[test]
+    fn patterns_differing_in_their_root_take_a_flag_of_each() {
+        let dir = api("pins/v1/pins.proto", CRATES);
+        let files = generated(&[dir.path()]).unwrap();
+        let flat: String = file(&files, "pins.rs").split_whitespace().collect();
+        for expected in [
+            "clap::ArgGroup::new(\"parent\").multiple(false).args([\"organization\",\"project\"])",
+            "names.one_of(&[\"organization\",\"project\"])?;",
+            "names.learn_part_any(&[\"organizations/{organization}/boxes/{box}\",\"projects/{project}/boxes/{box}\"",
+            "letparent=names.name_any(&[\"organizations/{organization}/boxes/{box}\",\"projects/{project}/boxes/{box}\"",
+            "letname=names.target_any(",
+        ] {
+            assert!(flat.contains(expected), "no {expected:?} in:\n{flat}");
+        }
+        assert!(!flat.contains("ORIGINCLOUD_PROJECT"), "{flat}");
     }
 
     const SHELF: &str = r#"

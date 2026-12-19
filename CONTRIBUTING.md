@@ -101,8 +101,14 @@ A method whose parent resource has several name patterns, each parent a
 resource at the root (`organizations/{organization}`, `projects/{project}`),
 takes one flag per parent, in a clap group allowing one, which is required
 when the parent is; neither flag has a default. A list's filter of the same
-name is `--filter-{name}` (`list-role-bindings --filter-project`). A parent
-nested deeper, such as a service account's keys', takes its first pattern.
+name is `--filter-{name}` (`list-role-bindings --filter-project`).
+
+A name, or a nested parent such as a service account's keys', whose patterns
+differ only in the resource at their root
+(`organizations/{organization}/serviceAccounts/…`,
+`projects/{project}/serviceAccounts/…`) takes a flag per root, at most one of
+them. A bare id is completed into the pattern of the root given, by its flag
+or by a whole name; neither has a default, and two that disagree are refused.
 
 A resource name is checked as the SDK checks the names it sends
 (`origincloud_core::path_value`), never against an alphabet of the CLI's:

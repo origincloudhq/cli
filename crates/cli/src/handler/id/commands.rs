@@ -30,7 +30,8 @@ pub(crate) enum IdentityCommands {
 
         /// The service account to assume with --oidc-token-file, its full
         /// name,
-        /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`;
+        /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`
+        /// or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`;
         /// without it, the one whose federated credential trusts the token
         #[arg(long, value_name = "NAME", requires = "oidc_token_file")]
         service_account: Option<String>,

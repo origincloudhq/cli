@@ -327,7 +327,9 @@ A group per service of the API:
   organization's audit log. `create-` and `list-role-bindings`,
   `-service-accounts` and `-roles` take `--organization` or `--project`, and
   `list-role-bindings --organization <id> --filter-project <id>` shows one
-  project's bindings in the organization's list.
+  project's bindings in the organization's list. A binding, a service account
+  and its keys, HMAC keys and federated credentials are named by their whole
+  names, or by their ids with `--organization` or `--project`.
 - `origin location`: the regions and zones, and which services each zone
   offers.
 - `origin billing`: billing accounts and the projects they pay for, payment

@@ -492,16 +492,24 @@ async fn call_list_audit_log_entries(
 }
 /// The flags of `get-federated-credential`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct GetFederatedCredentialArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--federated-credential` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--federated-credential` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--federated-credential` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--federated-credential` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--federated-credential` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The federated credential to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
     #[arg(long = "federated-credential", value_name = "FEDERATED_CREDENTIAL")]
     pub federated_credential: String,
 }
@@ -513,6 +521,7 @@ async fn get_federated_credential(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -522,9 +531,13 @@ async fn get_federated_credential(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -538,8 +551,9 @@ async fn get_federated_credential(
             "federated-credential",
             Some(args.federated_credential.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
                 "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
@@ -570,11 +584,19 @@ async fn call_get_federated_credential(
 }
 /// The flags of `list-federated-credentials`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListFederatedCredentialsArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// The most federated credentials to return; the server clamps it, and 0
@@ -604,6 +626,7 @@ async fn list_federated_credentials(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -613,14 +636,24 @@ async fn list_federated_credentials(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let request = ::origincloud_iam::v1beta1::ListFederatedCredentialsRequest {
         parent,
         page_size: args.page_size.unwrap_or_default(),
@@ -683,11 +716,19 @@ async fn call_list_federated_credentials(
 }
 /// The flags of `create-federated-credential`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateFederatedCredentialArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// A name of your own, shown in the console; at most 100 characters.
@@ -725,6 +766,7 @@ async fn create_federated_credential(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -734,14 +776,24 @@ async fn create_federated_credential(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let federated_credential = ::origincloud_iam::v1beta1::FederatedCredential {
         display_name: args.display_name.clone(),
         issuer: args.issuer.clone(),
@@ -773,16 +825,24 @@ async fn call_create_federated_credential(
 }
 /// The flags of `delete-federated-credential`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct DeleteFederatedCredentialArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--federated-credential` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--federated-credential` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--federated-credential` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--federated-credential` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--federated-credential` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The federated credential to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}` or `projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}`.
     #[arg(long = "federated-credential", value_name = "FEDERATED_CREDENTIAL")]
     pub federated_credential: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -800,6 +860,7 @@ async fn delete_federated_credential(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -809,9 +870,13 @@ async fn delete_federated_credential(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -825,8 +890,9 @@ async fn delete_federated_credential(
             "federated-credential",
             Some(args.federated_credential.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
                 "projects/{project}/serviceAccounts/{service_account}/federatedCredentials/{federated_credential}",
@@ -869,16 +935,24 @@ async fn call_delete_federated_credential(
 }
 /// The flags of `get-hmac-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct GetHmacKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The key to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
 }
@@ -890,6 +964,7 @@ async fn get_hmac_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -899,9 +974,13 @@ async fn get_hmac_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -915,8 +994,9 @@ async fn get_hmac_key(
             "hmac-key",
             Some(args.hmac_key.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
                 "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
@@ -945,11 +1025,19 @@ async fn call_get_hmac_key(
 }
 /// The flags of `list-hmac-keys`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListHmacKeysArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// The most keys to return; the server clamps it, and 0 means its
@@ -979,6 +1067,7 @@ async fn list_hmac_keys(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -988,14 +1077,24 @@ async fn list_hmac_keys(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let request = ::origincloud_iam::v1beta1::ListHmacKeysRequest {
         parent,
         page_size: args.page_size.unwrap_or_default(),
@@ -1056,11 +1155,19 @@ async fn call_list_hmac_keys(
 }
 /// The flags of `create-hmac-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateHmacKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -1080,6 +1187,7 @@ async fn create_hmac_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -1089,14 +1197,24 @@ async fn create_hmac_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let hmac_key = ::origincloud_iam::v1beta1::HmacKey {
         ..::core::default::Default::default()
     };
@@ -1122,16 +1240,24 @@ async fn call_create_hmac_key(
 }
 /// The flags of `rotate-hmac-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct RotateHmacKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The key to replace.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -1151,6 +1277,7 @@ async fn rotate_hmac_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -1160,9 +1287,13 @@ async fn rotate_hmac_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -1176,8 +1307,9 @@ async fn rotate_hmac_key(
             "hmac-key",
             Some(args.hmac_key.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
                 "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
@@ -1207,16 +1339,24 @@ async fn call_rotate_hmac_key(
 }
 /// The flags of `delete-hmac-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct DeleteHmacKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--hmac-key` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--hmac-key` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The key to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`.
     #[arg(long = "hmac-key", value_name = "HMAC_KEY")]
     pub hmac_key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -1234,6 +1374,7 @@ async fn delete_hmac_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -1243,9 +1384,13 @@ async fn delete_hmac_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -1259,8 +1404,9 @@ async fn delete_hmac_key(
             "hmac-key",
             Some(args.hmac_key.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
                 "projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}",
@@ -1978,13 +2124,21 @@ async fn call_undelete_role(
 }
 /// The flags of `get-role-binding`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct GetRoleBindingArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--role-binding` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--role-binding` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--role-binding` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The binding to return.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
 }
@@ -1992,13 +2146,20 @@ async fn get_role_binding(
     ctx: &Context<'_>,
     args: GetRoleBindingArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
             &[
@@ -2009,8 +2170,9 @@ async fn get_role_binding(
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/roleBindings/{role_binding}",
                 "projects/{project}/roleBindings/{role_binding}",
@@ -2323,13 +2485,21 @@ async fn call_create_role_binding(
 }
 /// The flags of `delete-role-binding`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct DeleteRoleBindingArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--role-binding` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--role-binding` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--role-binding` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The binding to delete.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -2343,13 +2513,20 @@ async fn delete_role_binding(
     ctx: &Context<'_>,
     args: DeleteRoleBindingArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
             &[
@@ -2360,8 +2537,9 @@ async fn delete_role_binding(
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/roleBindings/{role_binding}",
                 "projects/{project}/roleBindings/{role_binding}",
@@ -2409,13 +2587,21 @@ async fn call_delete_role_binding(
         ).required(true).multiple(true).args(["resource", "no_resources"])
     )
 )]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct UpdateRoleBindingArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--role-binding` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--role-binding` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--role-binding` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The role binding to change.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
+    /// Its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/roleBindings/{role_binding}` or `//iam.origincloudapis.eu/projects/{project}/roleBindings/{role_binding}`, or its relative name, `organizations/{organization}/roleBindings/{role_binding}` or `projects/{project}/roleBindings/{role_binding}`.
     #[arg(long = "role-binding", value_name = "ROLE_BINDING")]
     pub role_binding: String,
     /// The full names of the resources the binding is limited to within its
@@ -2447,13 +2633,20 @@ async fn update_role_binding(
     ctx: &Context<'_>,
     args: UpdateRoleBindingArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
             &[
@@ -2464,8 +2657,9 @@ async fn update_role_binding(
             "role-binding",
             Some(args.role_binding.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/roleBindings/{role_binding}",
                 "projects/{project}/roleBindings/{role_binding}",
@@ -2508,13 +2702,21 @@ async fn call_update_role_binding(
 }
 /// The flags of `get-service-account`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct GetServiceAccountArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The service account to return.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
+    /// Its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: String,
 }
@@ -2522,13 +2724,20 @@ async fn get_service_account(
     ctx: &Context<'_>,
     args: GetServiceAccountArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
             &[
@@ -2539,8 +2748,9 @@ async fn get_service_account(
             "service-account",
             Some(args.service_account.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}",
                 "projects/{project}/serviceAccounts/{service_account}",
@@ -2771,13 +2981,21 @@ async fn call_create_service_account(
 }
 /// The flags of `delete-service-account`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct DeleteServiceAccountArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
     /// The service account to delete.
     ///
-    /// Its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
+    /// Its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -2791,13 +3009,20 @@ async fn delete_service_account(
     ctx: &Context<'_>,
     args: DeleteServiceAccountArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx.names(&[("organization", args.organization.as_deref())]);
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
+            ],
+        );
     names
         .learn_part(
             "organizations/{organization}",
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
             &[
@@ -2808,8 +3033,9 @@ async fn delete_service_account(
             "service-account",
             Some(args.service_account.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}",
                 "projects/{project}/serviceAccounts/{service_account}",
@@ -2852,16 +3078,24 @@ async fn call_delete_service_account(
 }
 /// The flags of `get-service-account-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct GetServiceAccountKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--key` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--key` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--key` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--key` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--key` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The key to return.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
 }
@@ -2873,6 +3107,7 @@ async fn get_service_account_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -2882,9 +3117,13 @@ async fn get_service_account_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -2898,8 +3137,9 @@ async fn get_service_account_key(
             "key",
             Some(args.key.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
                 "projects/{project}/serviceAccounts/{service_account}/keys/{key}",
@@ -2930,11 +3170,19 @@ async fn call_get_service_account_key(
 }
 /// The flags of `list-service-account-keys`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct ListServiceAccountKeysArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// The most keys to return; the server clamps it, and 0 means its
@@ -2964,6 +3212,7 @@ async fn list_service_account_keys(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -2973,14 +3222,24 @@ async fn list_service_account_keys(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let request = ::origincloud_iam::v1beta1::ListServiceAccountKeysRequest {
         parent,
         page_size: args.page_size.unwrap_or_default(),
@@ -3043,11 +3302,19 @@ async fn call_list_service_account_keys(
 }
 /// The flags of `create-service-account-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct CreateServiceAccountKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT", required = true)]
     pub service_account: Option<String>,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -3073,6 +3340,7 @@ async fn create_service_account_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -3082,14 +3350,24 @@ async fn create_service_account_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
+    names.one_of(&["organization", "project"])?;
     let parent = names
-        .name("organizations/{organization}/serviceAccounts/{service_account}")?;
+        .name_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
+        )?;
     let service_account_key = ::origincloud_iam::v1beta1::ServiceAccountKey {
         ..::core::default::Default::default()
     };
@@ -3129,16 +3407,24 @@ async fn call_create_service_account_key(
 }
 /// The flags of `delete-service-account-key`.
 #[derive(clap::Args, Debug)]
+#[command(
+    group(
+        clap::ArgGroup::new("parent").multiple(false).args(["organization", "project"])
+    )
+)]
 pub struct DeleteServiceAccountKeyArgs {
-    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--service-account` or `--key` is given a whole name, which has it.
+    /// The organization: its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Give this or `--project`, unless `--service-account` or `--key` is given a whole name, which has it.
     #[arg(long = "organization", value_name = "ORGANIZATION")]
     pub organization: Option<String>,
-    /// The service account: its id, completed with `--organization`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}`. Needed unless `--key` is given a whole name, which has it.
+    /// The project: its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. Give this or `--organization`, unless `--service-account` or `--key` is given a whole name, which has it.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The service account: its id, completed with `--organization` or `--project`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}` or `projects/{project}/serviceAccounts/{service_account}`. Needed unless `--key` is given a whole name, which has it.
     #[arg(long = "service-account", value_name = "SERVICE_ACCOUNT")]
     pub service_account: Option<String>,
     /// The key to delete.
     ///
-    /// Its id, completed with `--organization` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
+    /// Its id, completed with `--organization` or `--project` and `--service-account`, or its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`, or its relative name, `organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `projects/{project}/serviceAccounts/{service_account}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
     /// A UUID. A repeat of the request with the same `--request-id` within a
@@ -3156,6 +3442,7 @@ async fn delete_service_account_key(
         .names(
             &[
                 ("organization", args.organization.as_deref()),
+                ("project", args.project.as_deref()),
                 ("service_account", args.service_account.as_deref()),
             ],
         );
@@ -3165,9 +3452,13 @@ async fn delete_service_account_key(
             &["resourcemanager"],
             "organization",
         )?;
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
-        .learn_part(
-            "organizations/{organization}/serviceAccounts/{service_account}",
+        .learn_part_any(
+            &[
+                "organizations/{organization}/serviceAccounts/{service_account}",
+                "projects/{project}/serviceAccounts/{service_account}",
+            ],
             &["iam"],
             "service_account",
         )?;
@@ -3181,8 +3472,9 @@ async fn delete_service_account_key(
             "key",
             Some(args.key.as_str()),
         )?;
+    names.one_of(&["organization", "project"])?;
     let name = names
-        .target(
+        .target_any(
             &[
                 "organizations/{organization}/serviceAccounts/{service_account}/keys/{key}",
                 "projects/{project}/serviceAccounts/{service_account}/keys/{key}",

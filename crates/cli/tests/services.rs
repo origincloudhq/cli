@@ -1477,6 +1477,170 @@ async fn roles_and_service_accounts_are_created_and_listed_under_either_parent()
     }
 }
 
+/// A project's service account, and its keys, HMAC keys and federated
+/// credentials, are reached as an organization's are: by `--project` with
+/// bare ids, or by whole names of the project form.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_projects_service_account_is_reached_as_an_organizations() {
+    const ACCOUNT: &str = "projects/p1/serviceAccounts/sa-1";
+    const FULL: &str = "//iam.origincloudapis.eu/projects/p1/serviceAccounts/sa-1";
+    let server = recording(|_| Response::json("{}")).await;
+    let cases: [(&[&str], &str); 12] = [
+        (
+            &[
+                "get-service-account",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+            ],
+            "",
+        ),
+        (&["get-service-account", "--service-account", FULL], ""),
+        (
+            &[
+                "list-service-account-keys",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+            ],
+            "/keys",
+        ),
+        (
+            &["list-service-account-keys", "--service-account", ACCOUNT],
+            "/keys",
+        ),
+        (
+            &[
+                "get-service-account-key",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+                "--key",
+                "k",
+            ],
+            "/keys/k",
+        ),
+        (&["list-hmac-keys", "--service-account", FULL], "/hmacKeys"),
+        (
+            &[
+                "list-hmac-keys",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+            ],
+            "/hmacKeys",
+        ),
+        (
+            &[
+                "get-hmac-key",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+                "--hmac-key",
+                "h",
+            ],
+            "/hmacKeys/h",
+        ),
+        (
+            &[
+                "list-federated-credentials",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+            ],
+            "/federatedCredentials",
+        ),
+        (
+            &["list-federated-credentials", "--service-account", ACCOUNT],
+            "/federatedCredentials",
+        ),
+        (
+            &[
+                "get-federated-credential",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+                "--federated-credential",
+                "f",
+            ],
+            "/federatedCredentials/f",
+        ),
+        (
+            &[
+                "get-federated-credential",
+                "--federated-credential",
+                "projects/p1/serviceAccounts/sa-1/federatedCredentials/f",
+            ],
+            "/federatedCredentials/f",
+        ),
+    ];
+    for (args, rest) in cases {
+        success(&server.run("iam", args).await);
+        assert_eq!(
+            server.requests().last().unwrap().path,
+            format!("/v1beta1/{ACCOUNT}{rest}"),
+            "{args:?}"
+        );
+    }
+
+    let sent = server.requests().len();
+    let refused: [(&[&str], &str); 4] = [
+        (
+            &["list-hmac-keys", "--service-account", "sa-1"],
+            "--organization or --project is required",
+        ),
+        (
+            &[
+                "list-hmac-keys",
+                "--organization",
+                "o",
+                "--service-account",
+                ACCOUNT,
+            ],
+            "name two different parents",
+        ),
+        (
+            &[
+                "get-service-account",
+                "--organization",
+                "o",
+                "--service-account",
+                FULL,
+            ],
+            "name two different parents",
+        ),
+        (
+            &[
+                "list-hmac-keys",
+                "--organization",
+                "o",
+                "--project",
+                "p1",
+                "--service-account",
+                "sa-1",
+            ],
+            "cannot be used with",
+        ),
+    ];
+    for (args, said) in refused {
+        let output = server.run("iam", args).await;
+        // A refusal of clap's is on standard error, the command's own on
+        // standard output.
+        let printed = [&output.stdout[..], &output.stderr[..]].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert_ne!(output.status.code(), Some(0), "{args:?}");
+        assert!(printed.contains(said), "{args:?}: {printed}");
+    }
+    assert_eq!(server.requests().len(), sent);
+}
+
 /// A role binding can be limited to a list of resources: `--resource`,
 /// repeated, reaches a create's body as `resources`, in the order given; on
 /// a list it filters by one resource, and `test-iam-permissions` asks about
