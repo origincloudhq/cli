@@ -171,10 +171,11 @@ name.
   attachment) take a full name, or a `name`, which fills in the project and
   zone or region, or an id, which `--project` and `--zone` or `--region`
   and their defaults complete. Where `--project`, `--zone`, `--region` or
-  `--organization` build the command's own name they take ids alone; where
-  one is a reference, as `--project` of `iam create-role-binding` and
-  `--organization` of `iam lookup-user` are, it takes a whole name. The
-  flag's help says which.
+  `--organization` build the command's own name they take ids, and IAM's
+  parents, such as `--project` of `iam create-role-binding`, a name too;
+  where one is a reference, as `--filter-project` of
+  `iam list-role-bindings` and `--organization` of `iam lookup-user` are,
+  it takes a whole name. The flag's help says which.
 
 A role binding's member is an IAM full name: a service account's is
 `//iam.origincloudapis.eu/` and its `name`; a user's is

@@ -1,15 +1,17 @@
 # iam: workflows
 
 Written by hand; the commands and flags are in [iam.md](iam.md). Read
-every output with `--output json`. `--organization` takes the
-organization's id, the last segment of its `name`, except where it is a
-reference, as in `lookup-user`, which takes its whole name.
+every output with `--output json`. `--organization` and `--project` take
+an id, the last segment of the organization's or project's `name`, except
+where the flag is a reference, as `--organization` of `lookup-user` and
+`--filter-project` of `list-role-bindings` are, which take the whole name.
 
 ## Give a service account or a user a role
 
-A role binding grants one role to one member, on the whole organization
-or, with `--project`, on one project. Grant the narrowest role and scope
-that does what the user asked. The member is an IAM full name, never an
+A role binding grants one role to one member on its parent: an
+organization, or one of its projects. A command takes `--organization` or
+`--project` to name that parent, never both. Grant the narrowest role and
+parent that does what the user asked. The member is an IAM full name, never an
 email address or a display name.
 
 1. The organization:
@@ -21,7 +23,9 @@ email address or a display name.
 
 2. The member. A service account, by the name the user knows it by, its
    `displayName`: its full name is `//iam.origincloudapis.eu/` and its
-   `name`.
+   `name`. An account belongs to an organization or to a project, and the
+   organization's list leaves out its projects' accounts: for one of a
+   project, list with `--project <project>` instead.
 
    ```sh
    origin iam list-service-accounts --organization <organization> --output json \
@@ -46,26 +50,46 @@ email address or a display name.
    origin iam get-role --role <role> --output json | jq -r '.includedPermissions[]'
    ```
 
-4. What the member holds already:
+4. What the member holds already. In one project:
+
+   ```sh
+   origin iam list-role-bindings --project <project> --member <member> --output json
+   origin iam list-role-bindings --organization <organization> --filter-project //resourcemanager.origincloudapis.eu/projects/<project> --member <member> --output json
+   ```
+
+   Both list the project's own bindings. The first needs `iam.member.list`
+   on the project alone; the second asks through the organization. Neither
+   shows the organization's bindings, though those apply in the project
+   too: for them, and for those of every project, list without
+   `--filter-project`:
 
    ```sh
    origin iam list-role-bindings --organization <organization> --member <member> --output json
    ```
 
-5. Grant it. `--project` limits the binding to that project; without it,
-   the binding covers every project of the organization:
+5. Grant it, on one of the two parents. In one project alone, which needs
+   `iam.role.assign` on that project only:
+
+   ```sh
+   origin iam create-role-binding --project <project> \
+     --member <member> --role <role> --output json
+   ```
+
+   Or in the whole organization, every project of it included:
 
    ```sh
    origin iam create-role-binding --organization <organization> \
-     --member <member> --role <role> --project //resourcemanager.origincloudapis.eu/projects/<project> --output json
+     --member <member> --role <role> --output json
    ```
 
    `<member>` is the full name from step 2. `CONFLICT` means the member
-   holds the role at that scope already; `NOT_FOUND` that no account is
-   that member.
+   holds the role on that parent already; `NOT_FOUND` that no account is
+   that member. A grant on single resources, such as one service account,
+   is a binding whose `--resource` lists their full names.
 
 Taking a role away is `origin iam delete-role-binding`, a delete: ask
-first, naming the member, the role and the scope.
+first, naming the member, the role and the parent. Give `--role-binding`
+the binding's `name` from the list, which includes its parent.
 
 ## Check what a caller may do
 
@@ -83,7 +107,11 @@ federated credential that trusts the job's OIDC token, and logs in with
 `origin id login --oidc-token-file <path>` (on GitHub Actions with
 `id-token: write`, every command does it on its own).
 
+The account belongs to an organization or to a project; create it on one
+of the two:
+
 ```sh
+origin iam create-service-account --project <project> --display-name <name> --type WORKLOAD --output json
 origin iam create-service-account --organization <organization> --display-name <name> --type WORKLOAD --output json
 ```
 
