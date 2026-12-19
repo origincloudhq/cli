@@ -11,8 +11,8 @@ description: >-
   service accounts, projects, billing accounts and spend limits.
 license: Apache-2.0
 metadata:
-  api-revision: "3f3385bdd04886bfe60bc450e11a416ac0927f6b"
-  provider-version: "0.55.0"
+  api-revision: "2320dd0f850f4c94e9fe20e502ab6f2146ff9881"
+  provider-version: "0.64.0"
 ---
 # Origin Cloud with Terraform
 
@@ -212,12 +212,14 @@ on docs.origincloud.eu is linked from each file.
 | Service | Reference | Resources |
 |---|---|---|
 | billing | [references/billing.md](references/billing.md) | billingAccounts, projectBillingInfos, billingCountries, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
-| compute | [references/compute.md](references/compute.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, publicImages, volumeAttachments |
+| compute | [references/compute.md](references/compute.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
 | iam | [references/iam.md](references/iam.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
 | kms | [references/kms.md](references/kms.md) | grants, keys, publicKeys |
+| kubernetes | [references/kubernetes.md](references/kubernetes.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
-| network | [references/network.md](references/network.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
+| network | [references/network.md](references/network.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, networkLoadBalancerSecurityGroupAssociations, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
+| objectstorage | [references/objectstorage.md](references/objectstorage.md) | buckets |
 | observability | [references/observability.md](references/observability.md) | — |
 | pvs | [references/pvs.md](references/pvs.md) | snapshots, storageClasses, volumes |
 | resourcemanager | [references/resourcemanager.md](references/resourcemanager.md) | organizations, projects, organizationQuotas, projectQuotas |
