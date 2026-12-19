@@ -114,6 +114,18 @@ pub enum Commands {
     )]
     QueryProjectUsage(QueryProjectUsageArgs),
     #[command(
+        name = "list-credits",
+        about = "Lists a billing account's credits, revoked and expired ones included, oldest first, each with what the closed months have used of it",
+        long_about = "Lists a billing account's credits, revoked and expired ones included, oldest first, each with what the closed months have used of it. Needs `admin.credit.list` on the organization."
+    )]
+    ListCredits(ListCreditsArgs),
+    #[command(
+        name = "get-credit",
+        about = "Returns one of a billing account's credits",
+        long_about = "Returns one of a billing account's credits. Needs `admin.credit.get` on the organization."
+    )]
+    GetCredit(GetCreditArgs),
+    #[command(
         name = "list-legal-acceptances",
         about = "Lists a billing account's acceptances, the latest first",
         long_about = "Lists a billing account's acceptances, the latest first. Needs `admin.billing_account.get` on the organization."
@@ -214,6 +226,8 @@ pub async fn run(
             query_billing_account_cost(ctx, args).await
         }
         Commands::QueryProjectUsage(args) => query_project_usage(ctx, args).await,
+        Commands::ListCredits(args) => list_credits(ctx, args).await,
+        Commands::GetCredit(args) => get_credit(ctx, args).await,
         Commands::ListLegalAcceptances(args) => list_legal_acceptances(ctx, args).await,
         Commands::GetLegalAcceptance(args) => get_legal_acceptance(ctx, args).await,
         Commands::AcceptLegalDocuments(args) => accept_legal_documents(ctx, args).await,
@@ -1612,6 +1626,181 @@ async fn call_query_project_usage(
 > {
     ::origincloud_billing::v1beta1::CostClient::new(client.sdk())
         .query_project_usage(request)
+        .await
+}
+/// The flags of `list-credits`.
+#[derive(clap::Args, Debug)]
+pub struct ListCreditsArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--billing-account` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The billing account: its id, completed with `--organization`, or its full name, `//billing.origincloudapis.eu/organizations/{organization}/billingAccounts/{billing_account}`, or its relative name, `organizations/{organization}/billingAccounts/{billing_account}`.
+    #[arg(long = "billing-account", value_name = "BILLING_ACCOUNT", required = true)]
+    pub billing_account: Option<String>,
+    /// The most credits to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_credits(
+    ctx: &Context<'_>,
+    args: ListCreditsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("billing_account", args.billing_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/billingAccounts/{billing_account}",
+            &["billing"],
+            "billing_account",
+        )?;
+    let parent = names
+        .name("organizations/{organization}/billingAccounts/{billing_account}")?;
+    let request = ::origincloud_billing::v1beta1::ListCreditsRequest {
+        parent,
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let listed: Vec<String> = vec![request.parent.clone()];
+    if args.page_size.is_some() || args.page_token.is_some() {
+        let page = call_list_credits(&client, request).await.map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "credits",
+                item: Some("origincloud.billing.v1beta1.Credit"),
+                columns: &[],
+                parents: listed,
+                create: None,
+            },
+        );
+    }
+    let mut request = request;
+    let mut items = Vec::new();
+    loop {
+        let page = call_list_credits(&client, request.clone()).await.map_err(api_error)?;
+        items.extend(page.credits);
+        if page.next_page_token.is_empty() {
+            break;
+        }
+        request.page_token = page.next_page_token;
+    }
+    list_json(
+        &::origincloud_billing::v1beta1::ListCreditsResponse {
+            credits: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "credits",
+            item: Some("origincloud.billing.v1beta1.Credit"),
+            columns: &[],
+            parents: listed,
+            create: None,
+        },
+    )
+}
+async fn call_list_credits(
+    client: &ReadClient,
+    request: ::origincloud_billing::v1beta1::ListCreditsRequest,
+) -> ::core::result::Result<
+    ::origincloud_billing::v1beta1::ListCreditsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_billing::v1beta1::CreditClient::new(client.sdk())
+        .list_credits(request)
+        .await
+}
+/// The flags of `get-credit`.
+#[derive(clap::Args, Debug)]
+pub struct GetCreditArgs {
+    /// The organization. Its id, or its full name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`, or its relative name, `organizations/{organization}`. Needed unless `--billing-account` or `--credit` is given a whole name, which has it.
+    #[arg(long = "organization", value_name = "ORGANIZATION")]
+    pub organization: Option<String>,
+    /// The billing account: its id, completed with `--organization`, or its full name, `//billing.origincloudapis.eu/organizations/{organization}/billingAccounts/{billing_account}`, or its relative name, `organizations/{organization}/billingAccounts/{billing_account}`. Needed unless `--credit` is given a whole name, which has it.
+    #[arg(long = "billing-account", value_name = "BILLING_ACCOUNT")]
+    pub billing_account: Option<String>,
+    /// The credit to return.
+    ///
+    /// Its id, completed with `--organization` and `--billing-account`, or its full name, `//billing.origincloudapis.eu/organizations/{organization}/billingAccounts/{billing_account}/credits/{credit}`, or its relative name, `organizations/{organization}/billingAccounts/{billing_account}/credits/{credit}`.
+    #[arg(long = "credit", value_name = "CREDIT")]
+    pub credit: String,
+}
+async fn get_credit(
+    ctx: &Context<'_>,
+    args: GetCreditArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("organization", args.organization.as_deref()),
+                ("billing_account", args.billing_account.as_deref()),
+            ],
+        );
+    names
+        .learn_part(
+            "organizations/{organization}",
+            &["resourcemanager"],
+            "organization",
+        )?;
+    names
+        .learn_part(
+            "organizations/{organization}/billingAccounts/{billing_account}",
+            &["billing"],
+            "billing_account",
+        )?;
+    names
+        .learn(
+            &[
+                "organizations/{organization}/billingAccounts/{billing_account}/credits/{credit}",
+            ],
+            &["billing"],
+            "credit",
+            Some(args.credit.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "organizations/{organization}/billingAccounts/{billing_account}/credits/{credit}",
+            ],
+            &["billing"],
+            "credit",
+            args.credit.as_str(),
+        )?;
+    let request = ::origincloud_billing::v1beta1::GetCreditRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_credit(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.billing.v1beta1.Credit")
+}
+async fn call_get_credit(
+    client: &ReadClient,
+    request: ::origincloud_billing::v1beta1::GetCreditRequest,
+) -> ::core::result::Result<
+    ::origincloud_billing::v1beta1::Credit,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_billing::v1beta1::CreditClient::new(client.sdk())
+        .get_credit(request)
         .await
 }
 /// The flags of `list-legal-acceptances`.
