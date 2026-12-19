@@ -4,9 +4,9 @@ description: >-
   Use Origin Cloud (origincloud.eu) through its `origin` command-line
   interface: read and change instances, volumes and snapshots, VPCs,
   subnets, security groups and their rules, floating IPs, internet and NAT
-  gateways, images and key pairs, DNS zones and records, buckets and their
-  objects (`origin s3`), service accounts and role bindings, projects, costs
-  and usage, and support cases. Use
+  gateways, site-to-site VPNs, images and key pairs, DNS zones and records,
+  buckets and their objects (`origin s3`), service accounts and role
+  bindings, projects, costs and usage, and support cases. Use
   whenever a task runs `origin`, names an Origin Cloud resource
   (`projects/…/zones/…`) or asks to launch, resize, open, grant, delete or
   check something on Origin Cloud; also for `origin id login` and the
@@ -237,6 +237,11 @@ with a secret, so they are the user's to run: creating an `EXTERNAL`
 service account (`origin iam create-service-account`), rotating its secret
 (`origin iam rotate-service-account-secret`), and generating a key pair
 (`origin compute create-key-pair` without `--public-key`).
+
+Creating a VPN connection and rotating its key answer with its preshared
+key, once. You may run these two only as the
+[network workflows](references/network-workflows.md) do: the whole output
+into a file only the user can read, the key never printed.
 
 ## MCP tools
 
