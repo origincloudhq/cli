@@ -229,14 +229,34 @@ read `--help`. The codes and what to do about them:
 <https://docs.origincloud.eu/docs/platform/reference/errors/index.html.md>.
 
 **Credentials.** Don't run `origin id token` or print
-`ORIGINCLOUD_CLIENT_SECRET`, `ORIGINCLOUD_ACCESS_TOKEN` or a key pair's
-`privateKey`. A user who needs a token for their own tool runs
+`ORIGINCLOUD_ACCESS_TOKEN`, the file `ORIGINCLOUD_CREDENTIALS_FILE` names, or
+a key pair's `privateKey`. A user who needs a token for their own tool runs
 `origin id token --as-header --raw` themselves, inline:
-`curl -H "$(origin id token --as-header --raw)" …`. Three commands answer
-with a secret, so they are the user's to run: creating an `EXTERNAL`
-service account (`origin iam create-service-account`), rotating its secret
-(`origin iam rotate-service-account-secret`), and generating a key pair
-(`origin compute create-key-pair` without `--public-key`).
+`curl -H "$(origin id token --as-header --raw)" …`.
+
+The commands below answer with a secret, so they are the user's to run: tell
+them the command and where its output should go, and don't read the output
+yourself. Don't call their MCP tools either: a tool's answer is output you
+read.
+
+- Credentials:
+  - `origin iam create-hmac-key` and `origin iam rotate-hmac-key`: the HMAC
+    secret, in `secret`.
+  - `origin iam create-service-account-key`: the private key, in the
+    credentials file (`--credentials-file`).
+  - `origin compute create-key-pair` without `--public-key`: the private key,
+    in `privateKey`.
+  - `origin kubernetes get-break-glass-credentials`: a kubeconfig that signs
+    in as cluster administrator.
+  - `origin kubernetes generate-node-join-token`: a bootstrap token for
+    joining a node.
+  - `origin sts assume-service-account`: an access token.
+- Secret payload or plaintext:
+  - `origin secretmanager access-secret-version`: a version's payload,
+    decrypted (`--out-file` writes it to a file).
+  - `origin kms decrypt`: the plaintext (`--plaintext-out`).
+  - `origin kms generate-data-key`: the plaintext data key
+    (`--plaintext-out`).
 
 Creating a VPN connection and rotating its key answer with its preshared
 key, once. You may run these two only as the
