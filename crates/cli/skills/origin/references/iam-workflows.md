@@ -119,8 +119,11 @@ Then a federated credential (`origin iam create-federated-credential`) for
 the job's issuer and a condition on its claims, and a role binding as
 above. The guide for GitHub Actions:
 <https://docs.origincloud.eu/docs/iam/github-actions/index.html.md>.
-An `EXTERNAL` service account answers with its client secret, once: the
-user runs that create, not you.
+An `EXTERNAL` service account authenticates with a key instead.
+`origin iam create-service-account-key --service-account <service_account> --credentials-file <file>`
+writes its private key, returned this once, to the credentials file: the
+user runs it, not you, and the file goes straight to the system that uses
+it.
 
 ## Who did what
 
