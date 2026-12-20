@@ -11,8 +11,8 @@ description: >-
   service accounts, projects, billing accounts and spend limits.
 license: Apache-2.0
 metadata:
-  api-revision: "2320dd0f850f4c94e9fe20e502ab6f2146ff9881"
-  provider-version: "0.64.0"
+  api-revision: "25af7a6da50548c1249b797ffa48c9011df6c13a"
+  provider-version: "0.66.0"
 ---
 # Origin Cloud with Terraform
 
@@ -214,7 +214,7 @@ on docs.origincloud.eu is linked from each file.
 <!-- BEGIN GENERATED references -->
 | Service | Reference | Resources |
 |---|---|---|
-| billing | [references/billing.md](references/billing.md) | billingAccounts, projectBillingInfos, billingCountries, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
+| billing | [references/billing.md](references/billing.md) | billingAccounts, projectBillingInfos, billingCountries, credits, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
 | compute | [references/compute.md](references/compute.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
 | iam | [references/iam.md](references/iam.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
