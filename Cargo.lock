@@ -765,7 +765,7 @@ dependencies = [
 [[package]]
 name = "fake-server"
 version = "0.0.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -1707,8 +1707,8 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "origincloud-billing"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1797,8 +1797,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-compute"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1808,8 +1808,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-core"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1834,8 +1834,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-dns"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1845,8 +1845,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-iam"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1856,8 +1856,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-kms"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1867,8 +1867,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-kubernetes"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1878,8 +1878,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-location"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1890,7 +1890,7 @@ dependencies = [
 [[package]]
 name = "origincloud-mcp"
 version = "0.1.0"
-source = "git+https://github.com/origincloudhq/mcp?rev=d40ada6a0bbb614c552d682e7f46e4b415599c80#d40ada6a0bbb614c552d682e7f46e4b415599c80"
+source = "git+https://github.com/origincloudhq/mcp?rev=500613a37ad7eeef27f73cbeea0e17b4ad739550#500613a37ad7eeef27f73cbeea0e17b4ad739550"
 dependencies = [
  "base64 0.22.1",
  "origincloud-billing",
@@ -1917,8 +1917,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-network"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1945,8 +1945,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-objectstorage"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1956,8 +1956,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-observability"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1967,8 +1967,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-pvs"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1978,8 +1978,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-resourcemanager"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -1999,8 +1999,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-secretmanager"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -2010,8 +2010,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-sts"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -2021,8 +2021,8 @@ dependencies = [
 
 [[package]]
 name = "origincloud-support"
-version = "0.134.0"
-source = "git+https://github.com/origincloudhq/sdk-rust?rev=f5b5d1d64bb85066f88f8138dfddfc0c652be8e6#f5b5d1d64bb85066f88f8138dfddfc0c652be8e6"
+version = "0.135.0"
+source = "git+https://github.com/origincloudhq/sdk-rust?rev=da5e4725573111e5a02575611feff35f53de89f6#da5e4725573111e5a02575611feff35f53de89f6"
 dependencies = [
  "origincloud-core",
  "pbjson",
@@ -3152,7 +3152,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
