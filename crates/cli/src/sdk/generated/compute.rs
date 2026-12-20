@@ -86,7 +86,7 @@ pub enum Commands {
     #[command(
         name = "create-image",
         about = "Creates an image from the project's protected snapshots in the zone",
-        long_about = "Creates an image from the project's protected snapshots in the zone. The snapshots can't be unprotected while the image exists."
+        long_about = "Creates an image from the project's protected snapshots in the zone. The snapshots can't be unprotected while the image exists. An image with a disk created from a snapshot is returned `PENDING`, while storage checks its snapshots once more, and becomes `AVAILABLE`, or `FAILED` with the reason in `stateReason`; read it with `GetImage`. One without is `AVAILABLE` at once."
     )]
     CreateImage(CreateImageArgs),
     #[command(
