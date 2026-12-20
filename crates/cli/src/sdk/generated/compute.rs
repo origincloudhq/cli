@@ -38,7 +38,7 @@ pub enum Commands {
     #[command(
         name = "list-image-families",
         about = "Lists every image family, including those no longer offered: check `available` before launching from one",
-        long_about = "Lists every image family, including those no longer offered: check `available` before launching from one."
+        long_about = "Lists every image family, including those no longer offered: check `available` before launching from one. Leaves out each family's `configSchemas`, for size: `GetImageFamily` returns them."
     )]
     ListImageFamilies(ListImageFamiliesArgs),
     #[command(
