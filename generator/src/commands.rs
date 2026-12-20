@@ -19,7 +19,12 @@
 //!   one; the group is required when the parent is. Neither is defaulted
 //!   from the environment or the profile. A list's filter of the same name
 //!   as one of them is `--filter-{name}`. A parent nested deeper, such as a
-//!   service account's keys', still takes its first pattern alone.
+//!   service account's keys', is named by its parts as below.
+//! - A name, or a parent, of several patterns that differ only in the
+//!   resource at their root (`organizations/{organization}/serviceAccounts/…`,
+//!   `projects/{project}/serviceAccounts/…`) takes a flag per root, at most
+//!   one of them; its bare ids are completed into the pattern of the one
+//!   given, by its flag or by a whole name. None is defaulted.
 //! - Each other field of the request, and of the resource it carries, is a
 //!   flag named after it. Output-only fields are left out, and so is the
 //!   resource's name, which its parts make.
@@ -1822,7 +1827,7 @@ struct Build {
     /// The name pattern each part a parent's flag sets ends, and the
     /// service it is of: `projects/{project}/regions/{region}/securityGroups/{security_group}`
     /// for `security_group`. Such a flag takes a whole name of it.
-    parents: BTreeMap<String, (String, String)>,
+    parents: BTreeMap<String, (Vec<String>, String)>,
     /// [`root_resources`]: the shorthand parts that take a whole name of
     /// their own resource.
     roots: BTreeMap<String, String>,
@@ -1839,6 +1844,9 @@ struct Build {
     /// The help of the flag of each part that is one of several parents
     /// the command takes one of ([`parent_patterns`]), by the part.
     alternatives: BTreeMap<String, String>,
+    /// The parts naming the root of a name of several patterns that differ
+    /// in it alone ([`alternative_roots`]), of which at most one is given.
+    alternative_roots: Vec<String>,
     /// The flag field of a request field not named after it, by the
     /// field's name: a list's filter named as one of its parents
     /// (`filter_project` for `project`).
@@ -1897,7 +1905,7 @@ impl Build {
             if SHORTHAND.contains(&var) {
                 if let Some(owner) = self.roots.get(&prefix) {
                     let owner = owner.clone();
-                    self.parents.insert(var.to_owned(), (prefix, owner));
+                    self.parents.insert(var.to_owned(), (vec![prefix], owner));
                 }
                 continue;
             }
@@ -1905,7 +1913,42 @@ impl Build {
                 self.gives(&before, &var.to_kebab_case());
             }
             self.parents
-                .insert(var.to_owned(), (prefix, service.to_owned()));
+                .insert(var.to_owned(), (vec![prefix], service.to_owned()));
+        }
+    }
+
+    /// Adds what `patterns`, which differ in their `roots` alone, have in
+    /// common once each is added: the roots, of which at most one is given,
+    /// and each parent's flag taking a whole name of any of the patterns.
+    fn add_alternative_roots(&mut self, patterns: &[&str], roots: &[String], leaf: Option<&str>) {
+        for var in variables(patterns[0]).into_iter().skip(1) {
+            if Some(var.as_str()) == leaf {
+                continue;
+            }
+            let end = format!("{{{var}}}");
+            let prefixes = patterns
+                .iter()
+                .filter_map(|p| p.find(&end).map(|i| p[..i + end.len()].to_owned()))
+                .collect();
+            if let Some(parent) = self.parents.get_mut(&var) {
+                parent.0 = prefixes;
+                for root in roots {
+                    self.gives(root, &var.to_kebab_case());
+                }
+            }
+        }
+        // The roots' flags side by side.
+        for pair in roots.windows(2) {
+            if let Some(i) = self.components.iter().position(|c| *c == pair[1]) {
+                let root = self.components.remove(i);
+                let after = self.components.iter().position(|c| *c == pair[0]);
+                self.components.insert(after.map_or(i, |a| a + 1), root);
+            }
+        }
+        if self.alternative_roots.is_empty() {
+            self.alternative_roots = roots.to_vec();
+            let ids = roots.iter().map(|v| arg_id(&ident(v)).to_owned()).collect();
+            self.oneofs.push(("parent".to_owned(), ids, false));
         }
     }
 
@@ -1989,12 +2032,19 @@ fn whole_forms(resource: &Resource) -> String {
 /// The help of the flag of the command's own target, of `resource`: its id,
 /// completed into its first pattern with the other parts' flags, or a whole
 /// name of any of its patterns.
-fn target_doc(comment: &str, resource: &Resource, leaf: &str) -> String {
-    let others: Vec<String> = variables(&resource.pattern)
+fn target_doc(comment: &str, resource: &Resource, leaf: &str, roots: Option<&[String]>) -> String {
+    let mut others: Vec<String> = variables(&resource.pattern)
         .into_iter()
         .filter(|v| v != leaf)
         .map(|v| format!("`--{}`", v.to_kebab_case()))
         .collect();
+    if let Some(roots) = roots {
+        let flags = roots
+            .iter()
+            .map(|v| format!("`--{}`", v.to_kebab_case()))
+            .collect();
+        others[0] = join_forms(flags);
+    }
     let id = if others.is_empty() {
         "Its id".to_owned()
     } else {
@@ -2126,14 +2176,19 @@ fn reference_call(resource: &Resource, source: &str, value: &str) -> String {
 
 /// The help of the flag of a parent's part, such as `--security-group` of
 /// a rule: its id, completed with the parts before it, or a whole name of
-/// `pattern`, which ends with it, on `service`'s host.
-fn parent_doc(var: &str, pattern: &str, service: &str) -> String {
+/// one of `patterns`, which end with it, on `service`'s host; `roots` are
+/// the parts of which one completes its id.
+fn parent_doc(var: &str, patterns: &[String], roots: &[String], service: &str) -> String {
     let what = var.replace('_', " ");
-    let before: Vec<String> = variables(pattern)
+    let flag = |v: &String| format!("`--{}`", v.to_kebab_case());
+    let mut before: Vec<String> = variables(&patterns[0])
         .into_iter()
         .filter(|v| v != var)
-        .map(|v| format!("`--{}`", v.to_kebab_case()))
+        .map(|v| flag(&v))
         .collect();
+    if patterns.len() > 1 {
+        before[0] = join_forms(roots.iter().map(flag).collect());
+    }
     let id = if before.is_empty() {
         format!("The {what}: its id")
     } else {
@@ -2142,9 +2197,15 @@ fn parent_doc(var: &str, pattern: &str, service: &str) -> String {
             before.join(" and ")
         )
     };
+    let full = patterns
+        .iter()
+        .map(|p| format!("`{}`", full_form(service, p)))
+        .collect();
+    let relative = patterns.iter().map(|p| format!("`{p}`")).collect();
     format!(
-        "{id}, or its full name, `{}`, or its relative name, `{pattern}`.",
-        full_form(service, pattern)
+        "{id}, or its full name, {}, or its relative name, {}.",
+        join_forms(full),
+        join_forms(relative)
     )
 }
 
@@ -2161,6 +2222,42 @@ fn root_doc(var: &str, pattern: &str, service: &str) -> String {
         Some((example, defaults)) => format!("{example}. {forms} {defaults}"),
         None => format!("The {}. {forms}", var.replace('_', " ")),
     }
+}
+
+/// The help of the flag of `var`, one of the roots of which at most one is
+/// given; `resource` is its pattern and service, when the API declares it.
+fn alternative_root_doc(var: &str, resource: Option<&(Vec<String>, String)>, b: &Build) -> String {
+    let flag = |v: &String| format!("`--{}`", v.to_kebab_case());
+    let others = b
+        .alternative_roots
+        .iter()
+        .filter(|v| *v != var)
+        .map(flag)
+        .collect();
+    let mut whole: Vec<String> = Vec::new();
+    for root in &b.alternative_roots {
+        for f in b.whole_names.get(root).into_iter().flatten() {
+            let f = flag(f);
+            if !whole.contains(&f) {
+                whole.push(f);
+            }
+        }
+    }
+    let forms = resource
+        .map(|(patterns, service)| {
+            format!(
+                ", or its full name, `{}`, or its relative name, `{}`",
+                full_form(service, &patterns[0]),
+                patterns[0]
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "The {}: its id{forms}. Give this or {}, unless {} is given a whole name, which has it.",
+        var.replace('_', " "),
+        join_forms(others),
+        join_forms(whole)
+    )
 }
 
 /// The patterns of the parents `request`'s `parent` may name, when the
@@ -2230,6 +2327,39 @@ fn alternative_parents(
     let ids = vars.iter().map(|v| arg_id(&ident(v)).to_owned()).collect();
     b.oneofs.push(("parent".to_owned(), ids, required));
     vars
+}
+
+/// The root parts of `patterns` that differ in the resource at their root
+/// alone, `{collection}/{id}`, with the same segments after it:
+/// `organization` and `project` of a service account's. `None` for any
+/// other patterns.
+fn alternative_roots(patterns: &[&str]) -> Option<Vec<String>> {
+    if patterns.len() < 2 {
+        return None;
+    }
+    let mut roots: Vec<String> = Vec::new();
+    let mut rest = None;
+    for pattern in patterns {
+        let (_, after) = pattern.split_once('/')?;
+        let (id, after) = after.split_once('/')?;
+        let root = id.strip_prefix('{')?.strip_suffix('}')?.to_owned();
+        if roots.contains(&root) || *rest.get_or_insert(after) != after {
+            return None;
+        }
+        roots.push(root);
+    }
+    Some(roots)
+}
+
+/// The patterns of the parents of `resource`'s patterns, each once.
+fn parents_of(resource: &Resource) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for parent in resource.patterns().into_iter().map(parent_pattern) {
+        if !parent.is_empty() && !out.contains(&parent) {
+            out.push(parent);
+        }
+    }
+    out
 }
 
 fn leaf_of(pattern: &str) -> String {
@@ -2595,6 +2725,21 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             if child {
                 let pattern = parent_pattern(&resource.pattern);
                 if pattern.is_empty() {
+                    continue;
+                }
+                let parents = parents_of(&resource);
+                let parents: Vec<&str> = parents.iter().map(String::as_str).collect();
+                if let Some(roots) = alternative_roots(&parents) {
+                    for parent in &parents {
+                        b.add_components(parent, &resource.services[0], None);
+                    }
+                    b.add_alternative_roots(&parents, &roots, None);
+                    if whole_one_way.is_some() && target.is_none() {
+                        target = Some((leaf_of(&pattern), format!("request.{fid}")));
+                    }
+                    b.prelude
+                        .push(format!("let {fid} = names.name_any(&{parents:?})?;"));
+                    b.request.push(fid);
                     continue;
                 }
                 b.add_components(&pattern, &resource.services[0], None);
@@ -3458,6 +3603,8 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         let mut attrs = vec![format!("value_name = {:?}", var.to_uppercase())];
         let doc = if let Some(doc) = b.alternatives.get(var) {
             doc.clone()
+        } else if b.alternative_roots.contains(var) {
+            alternative_root_doc(var, b.parents.get(var), &b)
         } else if var == "zone" && zonal_parent.is_some() {
             "The zone to list, such as `eu-central1-az1`. Without it, every zone that offers \
              the service is listed, in catalog order; the profile's `default-zone` isn't used \
@@ -3466,9 +3613,11 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         } else {
             let own = match b.parents.get(var) {
                 Some((pattern, service)) if SHORTHAND.contains(&var.as_str()) => {
-                    root_doc(var, pattern, service)
+                    root_doc(var, &pattern[0], service)
                 }
-                Some((pattern, service)) => parent_doc(var, pattern, service),
+                Some((patterns, service)) => {
+                    parent_doc(var, patterns, &b.alternative_roots, service)
+                }
                 None => component_doc(var),
             };
             if DEFAULTED.contains(&var.as_str()) {
@@ -3525,14 +3674,19 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         .collect();
     // A parent's flag given a whole name gives the parts before it, first,
     // so that the target's whole name is checked against them.
-    let parent_parts: Vec<String> = b
+    let mut parents: Vec<(&String, &(Vec<String>, String))> = b
         .components
         .iter()
-        .filter_map(|var| {
-            let (pattern, service) = b.parents.get(var)?;
-            Some(format!(
-                "names.learn_part({pattern:?}, &[{service:?}], {var:?})?;"
-            ))
+        .filter_map(|var| Some((var, b.parents.get(var)?)))
+        .collect();
+    // A part's whole name is checked against those of the parts before it,
+    // once they are ids.
+    parents.sort_by_key(|(_, (patterns, _))| variables(&patterns[0]).len());
+    let parent_parts: Vec<String> = parents
+        .into_iter()
+        .map(|(var, (patterns, service))| match patterns.as_slice() {
+            [pattern] => format!("names.learn_part({pattern:?}, &[{service:?}], {var:?})?;"),
+            _ => format!("names.learn_part_any(&{patterns:?}, &[{service:?}], {var:?})?;"),
         })
         .collect();
     b.learn.splice(0..0, parent_parts);
@@ -3549,6 +3703,9 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
         for l in &b.learn {
             code.push_str(l);
             code.push('\n');
+        }
+        if !b.alternative_roots.is_empty() {
+            let _ = writeln!(code, "names.one_of(&{:?})?;", b.alternative_roots);
         }
     }
     for p in &b.prelude {
@@ -4009,12 +4166,26 @@ fn leaf_name(
 ) -> Result<String, String> {
     let fid = ident(leaf);
     let long = leaf.to_kebab_case();
-    b.add_target(&resource.pattern, &resource.services[0], leaf, &long);
+    let patterns = resource.patterns();
+    let roots = alternative_roots(&patterns);
+    let compose = match &roots {
+        Some(roots) => {
+            for pattern in &patterns {
+                b.add_target(pattern, &resource.services[0], leaf, &long);
+            }
+            b.add_alternative_roots(&patterns, roots, Some(leaf));
+            "target_any"
+        }
+        None => {
+            b.add_target(&resource.pattern, &resource.services[0], leaf, &long);
+            "target"
+        }
+    };
     b.target = Some(leaf.to_owned());
     b.add_flag(Flag {
         ident: fid.clone(),
         long: long.clone(),
-        doc: target_doc(comment, resource, leaf),
+        doc: target_doc(comment, resource, leaf, roots.as_deref()),
         ty: "String".to_owned(),
         attrs: vec![format!("value_name = {:?}", leaf.to_uppercase())],
     })?;
@@ -4025,7 +4196,7 @@ fn leaf_name(
         long
     ));
     Ok(format!(
-        "names.target({}, {}, {long:?}, args.{fid}.as_str())?",
+        "names.{compose}({}, {}, {long:?}, args.{fid}.as_str())?",
         resource.patterns_arg(),
         resource.services_arg()
     ))

@@ -92,7 +92,10 @@ pub(crate) async fn login_with_token(
     let service_account = service_account
         .map(|name| {
             full_reference(
-                &["organizations/{organization}/serviceAccounts/{service_account}"],
+                &[
+                    "organizations/{organization}/serviceAccounts/{service_account}",
+                    "projects/{project}/serviceAccounts/{service_account}",
+                ],
                 &["iam"],
                 "--service-account",
                 &name,

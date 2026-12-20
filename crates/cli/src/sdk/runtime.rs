@@ -619,6 +619,17 @@ impl Names {
         services: &[&str],
         var: &str,
     ) -> anyhow::Result<()> {
+        self.learn_part_any(&[pattern], services, var)
+    }
+
+    /// [`Names::learn_part`] of a parent with several patterns, which end
+    /// with `var`.
+    pub fn learn_part_any(
+        &mut self,
+        patterns: &[&str],
+        services: &[&str],
+        var: &str,
+    ) -> anyhow::Result<()> {
         let source = flag(var);
         let Some(value) = self.given.get(var).cloned() else {
             return Ok(());
@@ -626,8 +637,7 @@ impl Names {
         let Some(relative) = relative_name(services, &source, &value)? else {
             return Ok(());
         };
-        let (_, mut parts) =
-            parse_any(&[pattern], relative).map_err(|e| anyhow!("{source}: {e}"))?;
+        let (_, mut parts) = parse_any(patterns, relative).map_err(|e| anyhow!("{source}: {e}"))?;
         let (_, id) = parts.pop().expect("a pattern ending with its part");
         self.given.insert(var.to_owned(), id);
         self.learn_parts(parts.into_iter(), &source, &value)
@@ -659,6 +669,64 @@ impl Names {
                 .insert(var, (part, format!("{source} {value}")));
         }
         Ok(())
+    }
+
+    /// Refuses more than one of `vars`, the roots of names that differ in
+    /// them alone, given by a flag or a whole name.
+    pub fn one_of(&self, vars: &[&str]) -> anyhow::Result<()> {
+        let sources: Vec<String> = vars
+            .iter()
+            .filter_map(|var| match self.given.get(*var) {
+                Some(value) => Some(format!("{} {value}", flag(var))),
+                None => self.learned.get(*var).map(|(_, from)| from.clone()),
+            })
+            .collect();
+        if let [first, second, ..] = sources.as_slice() {
+            bail!("{first} and {second} name two different parents");
+        }
+        Ok(())
+    }
+
+    /// The pattern of `patterns`, which differ in their roots alone, whose
+    /// root is given by its flag or a whole name. No default names one.
+    fn alternative<'p>(&self, patterns: &[&'p str]) -> anyhow::Result<&'p str> {
+        let roots: Vec<&str> = patterns
+            .iter()
+            .filter_map(|pattern| variables(pattern).first().copied())
+            .collect();
+        patterns
+            .iter()
+            .zip(&roots)
+            .find(|(_, var)| self.given.contains_key(**var) || self.learned.contains_key(**var))
+            .map(|(pattern, _)| *pattern)
+            .ok_or_else(|| {
+                let flags: Vec<String> = roots.iter().map(|var| flag(var)).collect();
+                anyhow!(
+                    "{} is required: give it, or a whole name which has it",
+                    flags.join(" or ")
+                )
+            })
+    }
+
+    /// [`Names::name`] of a parent with several patterns, which differ in
+    /// their roots alone.
+    pub fn name_any(&self, patterns: &[&str]) -> anyhow::Result<String> {
+        self.name(self.alternative(patterns)?)
+    }
+
+    /// [`Names::target`] of a resource whose patterns differ in their roots
+    /// alone: an id is completed into the one whose root is given.
+    pub fn target_any(
+        &self,
+        patterns: &[&str],
+        services: &[&str],
+        leaf_flag: &str,
+        value: &str,
+    ) -> anyhow::Result<String> {
+        if relative_name(services, &format!("--{leaf_flag}"), value)?.is_some() {
+            return self.target(patterns, services, leaf_flag, value);
+        }
+        self.target(&[self.alternative(patterns)?], services, leaf_flag, value)
     }
 
     /// The name of `pattern`, every part from its flag.
