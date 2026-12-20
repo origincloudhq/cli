@@ -13,7 +13,7 @@ description: >-
   `origin mcp serve` tools.
 license: Apache-2.0
 metadata:
-  api-revision: "2320dd0f850f4c94e9fe20e502ab6f2146ff9881"
+  api-revision: "25af7a6da50548c1249b797ffa48c9011df6c13a"
   cli-version: "7.0.0"
 ---
 # Origin Cloud with the `origin` CLI
@@ -286,7 +286,7 @@ and the checks the commands alone don't show.
 <!-- BEGIN GENERATED references -->
 | Service | Reference | Resources |
 |---|---|---|
-| billing | [references/billing.md](references/billing.md), [workflows](references/billing-workflows.md) | billingAccounts, projectBillingInfos, billingCountries, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
+| billing | [references/billing.md](references/billing.md), [workflows](references/billing-workflows.md) | billingAccounts, projectBillingInfos, billingCountries, credits, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
 | compute | [references/compute.md](references/compute.md), [workflows](references/compute-workflows.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
 | iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
