@@ -759,6 +759,7 @@ async fn a_token_about_to_expire_is_renewed_without_a_failed_call() {
 const VIEWER: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/viewer";
 const DEPLOYER: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/deployer";
 const AUDITOR: &str = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/auditor";
+const PROJECT_VIEWER: &str = "//iam.origincloudapis.eu/projects/p/serviceAccounts/viewer";
 
 /// The STS, exchanging a token for that of the service account
 /// `service_account` names, `impersonated-<account>`, unless it is
@@ -879,6 +880,58 @@ async fn the_login_session_impersonates_the_service_account_the_flag_names() {
         .await,
     );
     assert_eq!(printed["token"], "impersonated-viewer");
+}
+
+/// A project's service account is impersonated as an organization's is,
+/// named by the flag, the variable or the profile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_projects_service_account_is_impersonated() {
+    let (server, received) = impersonation().await;
+    let home = tempfile::tempdir().unwrap();
+    common::write_session(home.path());
+    let url = server.url();
+    let base = [
+        ("ORIGINCLOUD_STS_ENDPOINT", url.as_str()),
+        ("ORIGINCLOUD_METADATA_DISABLED", "true"),
+    ];
+    let variable = [
+        base[0],
+        base[1],
+        ("ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT", PROJECT_VIEWER),
+    ];
+    let list = ["location", "--endpoint", &url, "list-zones"];
+
+    let mut flag = list.to_vec();
+    flag.extend(["--impersonate-service-account", PROJECT_VIEWER]);
+    success(&origin(home.path(), &flag, &base).await);
+    success(&origin(home.path(), &list, &variable).await);
+    success(
+        &origin(
+            home.path(),
+            &[
+                "config",
+                "profile-set",
+                "impersonate-service-account",
+                PROJECT_VIEWER,
+            ],
+            &base,
+        )
+        .await,
+    );
+    success(&origin(home.path(), &list, &base).await);
+
+    let requests = received.lock().unwrap().clone();
+    let exchanges = exchanges(&requests);
+    assert_eq!(exchanges.len(), 3, "{exchanges:?}");
+    let account = ("service_account".to_owned(), PROJECT_VIEWER.to_owned());
+    assert!(
+        exchanges.iter().all(|form| form.contains(&account)),
+        "{exchanges:?}"
+    );
+    assert_eq!(
+        api_authorization(&requests),
+        ["Bearer impersonated-viewer"; 3]
+    );
 }
 
 /// The flag comes before `ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT`, which

@@ -18,9 +18,12 @@ pub(crate) enum ConfigCommands {
     /// credentials file, as `origin iam create-service-account-key` writes
     /// it: the commands call the API as that service account, before a CI
     /// job's token and the login session), and `impersonate-service-account`
-    /// (a service account's full name: the commands act as it, with the
-    /// credentials found, as `--impersonate-service-account` does; an empty
-    /// value removes it). `origin config profile-set region eu-central1`
+    /// (a service account's full name,
+    /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`
+    /// or
+    /// `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`:
+    /// the commands act as it, with the credentials found, as
+    /// `--impersonate-service-account` does; an empty value removes it). `origin config profile-set region eu-central1`
     /// sets the region. The environment variables ORIGINCLOUD_PROJECT,
     /// ORIGINCLOUD_ZONE, ORIGINCLOUD_REGION, ORIGINCLOUD_CREDENTIALS_FILE and
     /// ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT override the profile's values,

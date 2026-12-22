@@ -11,10 +11,10 @@ description: >-
   role bindings, projects or billing data through an SDK.
 license: Apache-2.0
 metadata:
-  api-revision: "bbcbe635b9e7dd7e3990312be33b3f78bb637206"
-  sdk-go-version: "0.129.0"
+  api-revision: "4c4879cd571ddc1df313b5865308d140c5f01e0a"
+  sdk-go-version: "0.131.0"
   sdk-rust-version: "0.139.0"
-  sdk-typescript-version: "0.134.0"
+  sdk-typescript-version: "0.135.0"
 ---
 # Origin Cloud with the SDKs
 
@@ -219,7 +219,7 @@ file.
 | kubernetes | [references/kubernetes.md](references/kubernetes.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
 | network | [references/network.md](references/network.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, networkLoadBalancerSecurityGroupAssociations, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
-| objectstorage | [references/objectstorage.md](references/objectstorage.md) | buckets |
+| objectstorage | [references/objectstorage.md](references/objectstorage.md) | buckets, bucketVersionings |
 | observability | [references/observability.md](references/observability.md) | — |
 | pvs | [references/pvs.md](references/pvs.md) | snapshots, storageClasses, volumes |
 | resourcemanager | [references/resourcemanager.md](references/resourcemanager.md) | organizations, projects, organizationQuotas, projectQuotas |

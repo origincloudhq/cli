@@ -94,7 +94,8 @@ fn service_account(value: &str) -> anyhow::Result<String> {
     if !is_account {
         bail!(
             "{value:?} isn't a service account's full name, \
-             //iam.origincloudapis.eu/organizations/ORGANIZATION/serviceAccounts/SERVICE_ACCOUNT"
+             //iam.origincloudapis.eu/organizations/ORGANIZATION/serviceAccounts/SERVICE_ACCOUNT \
+             or //iam.origincloudapis.eu/projects/PROJECT/serviceAccounts/SERVICE_ACCOUNT"
         );
     }
     Ok(value.to_owned())
@@ -175,7 +176,10 @@ mod tests {
     fn the_service_account_to_impersonate_is_saved_and_removed() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("profile.json");
-        let account = "//iam.origincloudapis.eu/organizations/o/serviceAccounts/viewer";
+        let accounts = [
+            "//iam.origincloudapis.eu/organizations/o/serviceAccounts/viewer",
+            "//iam.origincloudapis.eu/projects/p/serviceAccounts/viewer",
+        ];
         let set = |value: &str| {
             perform_profile_set(
                 ClientProfile::load_file(Some(&file)),
@@ -185,7 +189,9 @@ mod tests {
             .unwrap();
             ClientProfile::load_file(Some(&file)).impersonate_service_account
         };
-        assert_eq!(set(account).as_deref(), Some(account));
+        for account in accounts {
+            assert_eq!(set(account).as_deref(), Some(account));
+        }
         assert_eq!(set(""), None);
     }
 }
