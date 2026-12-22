@@ -4,8 +4,10 @@
 //! `services.rs`, which makes each a group of `origin`. `runtime.rs` holds
 //! what the generated commands share, and the clients of `origin mcp
 //! serve`, `nested.rs` what the flags of nested messages and JSON values add
-//! to it; `credentials.rs` hands the SDK the CLI's login session.
+//! to it; `credentials.rs` hands the SDK the CLI's login session, and
+//! `consistency.rs` keeps its consistency token between invocations.
 
+mod consistency;
 pub(crate) mod credentials;
 mod nested;
 mod runtime;

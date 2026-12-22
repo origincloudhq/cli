@@ -1,3 +1,4 @@
+use super::consistency::ConsistencyToken;
 use super::file_io::{create_private_dir, create_private_file, read_file_opt, safe_file};
 use super::paths::{self, ENV_DATA_DIR_USER};
 use crate::client_auth::{assume, refresh};
@@ -26,8 +27,13 @@ fn data_base_dir() -> String {
     )
 }
 
+/// Where the CLI keeps `file_name` of its data.
+pub(super) fn data_path(file_name: &str) -> PathBuf {
+    paths::path(data_base_dir().as_str(), file_name)
+}
+
 fn session_path() -> PathBuf {
-    paths::path(data_base_dir().as_str(), FILE_NAME_SESSION)
+    data_path(FILE_NAME_SESSION)
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -89,6 +95,15 @@ pub(crate) enum SessionError {
 impl ClientSession {
     pub fn safe_to_file(&self) -> Result<(), std::io::Error> {
         safe_file(&session_path(), self)
+    }
+
+    /// Stores the session of a new login, and forgets the consistency
+    /// token of whoever was logged in before. A renewed session is the same
+    /// login, and keeps it: [`Self::safe_to_file`].
+    pub fn store_login(&self) -> Result<(), std::io::Error> {
+        self.safe_to_file()?;
+        ConsistencyToken::remove(&ConsistencyToken::path());
+        Ok(())
     }
 
     /// When the access token expires.
@@ -226,6 +241,33 @@ mod tests {
             token_type: "Bearer".to_owned(),
             assumed: None,
         }
+    }
+
+    #[test]
+    fn a_login_removes_the_consistency_token_and_a_renewal_keeps_it() {
+        let _env = paths::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let before = std::env::var_os(ENV_DATA_DIR_USER);
+        std::env::set_var(ENV_DATA_DIR_USER, dir.path());
+        let path = ConsistencyToken::path();
+        let token = ConsistencyToken {
+            principal: "p".to_owned(),
+            token: "t".to_owned(),
+        };
+        let new = session("new", Utc::now() + Duration::hours(1));
+
+        token.save(&path).unwrap();
+        new.safe_to_file().unwrap();
+        let after_renewal = path.exists();
+        new.store_login().unwrap();
+        let after_login = path.exists();
+
+        match before {
+            Some(value) => std::env::set_var(ENV_DATA_DIR_USER, value),
+            None => std::env::remove_var(ENV_DATA_DIR_USER),
+        }
+        assert!(after_renewal);
+        assert!(!after_login);
     }
 
     #[test]

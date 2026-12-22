@@ -158,6 +158,20 @@ fn impersonated() -> Result<Option<Arc<Impersonated>>, Error> {
     }
 }
 
+/// The service account [`credentials`] act as, where the configuration
+/// alone says which: the one impersonated, or the credentials file's. `None`
+/// for every other credential, whose token says who it is.
+pub(crate) fn principal() -> Option<String> {
+    if let Some(account) = impersonated_account() {
+        return Some(account);
+    }
+    if var(ENV_ACCESS_TOKEN).is_some() {
+        return None;
+    }
+    let account = service_account().ok().flatten()?;
+    Some(account.service_account().to_owned())
+}
+
 /// The credentials the SDK clients call the API with: the impersonated
 /// service account's when one is named, else those found.
 pub(crate) fn credentials() -> Result<Arc<dyn Credentials>, Error> {
