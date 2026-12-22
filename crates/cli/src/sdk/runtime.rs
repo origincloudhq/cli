@@ -12,6 +12,7 @@ use origincloud_core::{Client, Operation};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use super::consistency;
 use crate::config::ClientProfile;
 use crate::confirm::Confirmed;
 use crate::handler::tag_args::TagArg;
@@ -132,14 +133,20 @@ impl<'a> Context<'a> {
 
     fn build(&self, endpoint: Option<&str>) -> anyhow::Result<Client> {
         let credentials = super::credentials::credentials().map_err(api_error)?;
-        self.build_with(endpoint, Shared(credentials))
+        self.build_with(
+            endpoint,
+            Shared(credentials),
+            super::credentials::principal(),
+        )
     }
 
-    /// [`Context::build`] with `credentials` instead of the CLI's.
+    /// [`Context::build`] with `credentials` instead of the CLI's, acting
+    /// as `principal` where that is known without asking them.
     fn build_with(
         &self,
         endpoint: Option<&str>,
         credentials: impl Credentials + 'static,
+        principal: Option<String>,
     ) -> anyhow::Result<Client> {
         let mut builder = Client::builder()
             .user_agent(format!("origin-cli/{}", env!("CARGO_PKG_VERSION")))
@@ -153,8 +160,10 @@ impl<'a> Context<'a> {
         // flag before the variable before the profile, and wrapped the
         // credentials in it: the empty name keeps the SDK from wrapping
         // them again from the variable.
+        let (credentials, tokens) = consistency::keep_in_file(credentials, principal);
         builder = builder
             .credentials(credentials)
+            .consistency_token_store(tokens)
             .impersonate_service_account("");
         if let Some(endpoint) = endpoint {
             builder = builder.endpoint(endpoint);
@@ -223,6 +232,7 @@ pub(crate) fn session_client(
     ctx.build_with(
         ctx.endpoint.as_deref(),
         origincloud_core::credentials::AccessToken::new(token),
+        None,
     )
 }
 

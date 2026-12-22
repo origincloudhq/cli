@@ -45,7 +45,9 @@ pub(crate) async fn login(scheme: LoginScheme) -> anyhow::Result<ClientSession> 
                 .await?
         }
     };
-    store(token)
+    let session = ClientSession::from(token);
+    session.store_login()?;
+    Ok(session)
 }
 
 /// Renews a session from its refresh token and stores the result. A session
@@ -104,7 +106,7 @@ pub(crate) async fn login_with_token(
         .transpose()?;
     let token = read_token(token_file.as_deref())?;
     let session = exchange(token, service_account.unwrap_or_default(), token_file).await?;
-    session.safe_to_file()?;
+    session.store_login()?;
     Ok(session)
 }
 

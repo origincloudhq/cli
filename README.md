@@ -95,6 +95,14 @@ expires; the profile, with your defaults, in
 `~/.config/origincloud/default-profile.json` (under `$XDG_CONFIG_HOME`), or the
 file `--config` names.
 
+A command's reads show the writes of the commands before it: `origin` keeps
+the API's consistency token in `consistency-token.json`, beside the session,
+readable by you only. It is presented only as the identity it was earned
+as, so another login or an impersonated service account starts without it,
+and `origin id login` removes it. Commands running at the same time each
+keep the token of the last answer, so a later read may miss a write of one
+of them for a moment.
+
 `origin id login --oidc-token-file PATH` (or `-` for standard input) logs in as a
 `WORKLOAD` service account instead. It assumes the account with a token from
 your own identity provider, which one of the account's federated credentials
