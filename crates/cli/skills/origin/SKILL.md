@@ -13,7 +13,7 @@ description: >-
   `origin mcp serve` tools.
 license: Apache-2.0
 metadata:
-  api-revision: "bbcbe635b9e7dd7e3990312be33b3f78bb637206"
+  api-revision: "4c4879cd571ddc1df313b5865308d140c5f01e0a"
   cli-version: "7.1.0"
 ---
 # Origin Cloud with the `origin` CLI
@@ -294,7 +294,7 @@ and the checks the commands alone don't show.
 | kubernetes | [references/kubernetes.md](references/kubernetes.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
 | network | [references/network.md](references/network.md), [workflows](references/network-workflows.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, networkLoadBalancerSecurityGroupAssociations, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
-| objectstorage | [references/objectstorage.md](references/objectstorage.md), [workflows](references/objectstorage-workflows.md) | buckets |
+| objectstorage | [references/objectstorage.md](references/objectstorage.md), [workflows](references/objectstorage-workflows.md) | buckets, bucketVersionings |
 | observability | [references/observability.md](references/observability.md) | — |
 | pvs | [references/pvs.md](references/pvs.md), [workflows](references/pvs-workflows.md) | snapshots, storageClasses, volumes |
 | resourcemanager | [references/resourcemanager.md](references/resourcemanager.md) | organizations, projects, organizationQuotas, projectQuotas |

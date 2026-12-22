@@ -11,8 +11,8 @@ description: >-
   service accounts, projects, billing accounts and spend limits.
 license: Apache-2.0
 metadata:
-  api-revision: "bbcbe635b9e7dd7e3990312be33b3f78bb637206"
-  provider-version: "0.71.0"
+  api-revision: "4c4879cd571ddc1df313b5865308d140c5f01e0a"
+  provider-version: "0.72.1"
 ---
 # Origin Cloud with Terraform
 
@@ -231,7 +231,7 @@ on docs.origincloud.eu is linked from each file.
 | kubernetes | [references/kubernetes.md](references/kubernetes.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
 | network | [references/network.md](references/network.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, networkLoadBalancerSecurityGroupAssociations, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
-| objectstorage | [references/objectstorage.md](references/objectstorage.md) | buckets |
+| objectstorage | [references/objectstorage.md](references/objectstorage.md) | buckets, bucketVersionings |
 | observability | [references/observability.md](references/observability.md) | — |
 | pvs | [references/pvs.md](references/pvs.md) | snapshots, storageClasses, volumes |
 | resourcemanager | [references/resourcemanager.md](references/resourcemanager.md) | organizations, projects, organizationQuotas, projectQuotas |
