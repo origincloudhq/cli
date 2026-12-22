@@ -97,7 +97,8 @@ origin objectstorage set-bucket-hmac-key-access --bucket <bucket> --hmac-key-acc
 ```
 
 Both change who can reach the data, so agree the account and the bucket with
-the user first. `origin iam create-hmac-key --service-account <service_account>`
-answers with the secret, once: it is the user's to run, and its output goes
-into their client's or application's secret store, never into the
-conversation or a file in the repository.
+the user first. `origin iam create-hmac-key --service-account <service_account>`,
+which takes the account's `name`, or its id with `--project` or
+`--organization`, answers with the secret, once: it is the user's to run, and
+its output goes into their client's or application's secret store, never into
+the conversation or a file in the repository.
