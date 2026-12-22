@@ -35,13 +35,13 @@ MCP tools.
   profiles, or the credentials the environment holds (`ORIGINCLOUD_*`
   variables, a CI job's identity). Use the profile the user names; don't
   switch profiles or log in as someone else on your own.
-- Never print, log, echo or write a token, client secret or private key:
+- Never print, log, echo or write a token, secret or private key:
   not in a reply, a command's output you show, a file, a commit or a
   configuration file. Don't ask the user to paste one into the
   conversation. A configuration you write names a profile or an
   environment variable, never a credential.
-- A call that answers with a credential (a service account's secret, a
-  generated private key) is the user's to run: tell them the command and
+- A call that answers with a credential (an HMAC key's secret, a service
+  account key's private key) is the user's to run: tell them the command and
   where its output should go, and don't read the output yourself.
 
 ### Read before you change
@@ -110,12 +110,13 @@ MCP tools.
 ## The SDKs
 
 **Credentials.** Code never holds a credential: make the core client from
-the environment, which takes the first of `ORIGINCLOUD_ACCESS_TOKEN`;
-`ORIGINCLOUD_CLIENT_ID` and `ORIGINCLOUD_CLIENT_SECRET`; a CI job's OIDC
-token (`ORIGINCLOUD_OIDC_TOKEN_FILE`, `ORIGINCLOUD_OIDC_TOKEN`, or GitHub
-Actions with `id-token: write`); the `origin` CLI's login; an instance's
-metadata service. The region comes from `ORIGINCLOUD_REGION` or the
-client's option.
+the environment, which takes the first of `ORIGINCLOUD_ACCESS_TOKEN`; the
+service account key's credentials file that `ORIGINCLOUD_CREDENTIALS_FILE`
+names (an `EXTERNAL` service account's); a CI job's OIDC token
+(`ORIGINCLOUD_OIDC_TOKEN_FILE`, `ORIGINCLOUD_OIDC_TOKEN`, an HCP Terraform
+run's `TFC_WORKLOAD_IDENTITY_TOKEN`, or GitHub Actions with
+`id-token: write`); the `origin` CLI's login; an instance's metadata
+service. The region comes from `ORIGINCLOUD_REGION` or the client's option.
 
 | | Rust | Go | TypeScript |
 |---|---|---|---|

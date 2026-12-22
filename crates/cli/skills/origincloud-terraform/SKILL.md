@@ -32,13 +32,13 @@ MCP tools.
   profiles, or the credentials the environment holds (`ORIGINCLOUD_*`
   variables, a CI job's identity). Use the profile the user names; don't
   switch profiles or log in as someone else on your own.
-- Never print, log, echo or write a token, client secret or private key:
+- Never print, log, echo or write a token, secret or private key:
   not in a reply, a command's output you show, a file, a commit or a
   configuration file. Don't ask the user to paste one into the
   conversation. A configuration you write names a profile or an
   environment variable, never a credential.
-- A call that answers with a credential (a service account's secret, a
-  generated private key) is the user's to run: tell them the command and
+- A call that answers with a credential (an HMAC key's secret, a service
+  account key's private key) is the user's to run: tell them the command and
   where its output should go, and don't read the output yourself.
 
 ### Read before you change
@@ -107,14 +107,23 @@ MCP tools.
 ## Terraform
 
 **Provider.** Credentials never go into HCL, variables, `.tfvars` or the
-backend configuration: the provider reads them from the environment, in this
-order: `ORIGINCLOUD_ACCESS_TOKEN`; `ORIGINCLOUD_CLIENT_ID` and
-`ORIGINCLOUD_CLIENT_SECRET`; a CI job's OIDC token
-(`ORIGINCLOUD_OIDC_TOKEN_FILE`, `ORIGINCLOUD_OIDC_TOKEN`, or GitHub Actions
-with `id-token: write`); the `origin` CLI's login; an instance's metadata
-service. The provider block takes only `region` (else `ORIGINCLOUD_REGION`)
-and `endpoint`, which is for a test server the user names: never set it, or
-a token, to get past a missing login; tell the user what's missing instead.
+backend configuration. The provider takes them from the service account
+key's credentials file its `credentials_file` argument names, when set, and
+otherwise from the environment, the first of: `ORIGINCLOUD_ACCESS_TOKEN`;
+the credentials file that `ORIGINCLOUD_CREDENTIALS_FILE` names; a CI job's
+OIDC token (`ORIGINCLOUD_OIDC_TOKEN_FILE`, `ORIGINCLOUD_OIDC_TOKEN`, an HCP
+Terraform run's `TFC_WORKLOAD_IDENTITY_TOKEN`, or GitHub Actions with
+`id-token: write`); the `origin` CLI's login; an instance's metadata
+service. A credentials file belongs to an `EXTERNAL` service account and
+holds its private key: `credentials_file` is its path, never its content,
+and the file is not yours to read or to commit.
+
+The provider block's other arguments are `region` (else
+`ORIGINCLOUD_REGION`); `impersonate_service_account` (else
+`ORIGINCLOUD_IMPERSONATE_SERVICE_ACCOUNT`), the full name of a service
+account to act as, set when the user names one; and `endpoint`, which is for
+a test server the user names. Never set `endpoint`, `credentials_file` or a
+token to get past a missing login; tell the user what's missing instead.
 
 ```hcl
 terraform {
