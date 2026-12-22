@@ -12,7 +12,7 @@ description: >-
 license: Apache-2.0
 metadata:
   api-revision: "4c4879cd571ddc1df313b5865308d140c5f01e0a"
-  provider-version: "0.72.1"
+  provider-version: "0.73.0"
 ---
 # Origin Cloud with Terraform
 

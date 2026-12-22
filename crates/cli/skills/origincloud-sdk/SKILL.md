@@ -12,8 +12,8 @@ description: >-
 license: Apache-2.0
 metadata:
   api-revision: "4c4879cd571ddc1df313b5865308d140c5f01e0a"
-  sdk-go-version: "0.131.0"
-  sdk-rust-version: "0.139.0"
+  sdk-go-version: "0.132.0"
+  sdk-rust-version: "0.140.0"
   sdk-typescript-version: "0.135.0"
 ---
 # Origin Cloud with the SDKs
