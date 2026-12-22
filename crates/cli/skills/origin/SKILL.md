@@ -14,7 +14,7 @@ description: >-
 license: Apache-2.0
 metadata:
   api-revision: "bbcbe635b9e7dd7e3990312be33b3f78bb637206"
-  cli-version: "7.0.0"
+  cli-version: "7.1.0"
 ---
 # Origin Cloud with the `origin` CLI
 

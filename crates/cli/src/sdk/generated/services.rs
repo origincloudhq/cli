@@ -293,8 +293,8 @@ pub enum ServiceCommands {
     Network(NetworkCli),
     #[command(
         name = "objectstorage",
-        about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website",
-        long_about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, and configuring their static website."
+        about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, configuring their static website, and reading and setting their versioning",
+        long_about = "Buckets: creating, reading, listing and deleting them, switching whether they accept HMAC keys and whether their objects are public, configuring their static website, and reading and setting their versioning."
     )]
     Objectstorage(ObjectstorageCli),
     #[command(

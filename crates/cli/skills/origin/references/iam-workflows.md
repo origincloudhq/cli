@@ -115,10 +115,24 @@ origin iam create-service-account --project <project> --display-name <name> --ty
 origin iam create-service-account --organization <organization> --display-name <name> --type WORKLOAD --output json
 ```
 
-Then a federated credential (`origin iam create-federated-credential`) for
-the job's issuer and a condition on its claims, and a role binding as
-above. The guide for GitHub Actions:
+Then give it a federated credential for the job's issuer, with a condition
+on each claim a token must carry. Name the parent the account belongs to:
+
+```sh
+origin iam create-federated-credential --project <project> --service-account <service_account> \
+  --display-name <name> --issuer <issuer> --condition <claim>=<value> --output json
+origin iam create-federated-credential --organization <organization> --service-account <service_account> \
+  --display-name <name> --issuer <issuer> --condition <claim>=<value> --output json
+```
+
+`<service_account>` is the account's id, the last segment of its `name`.
+The whole `name` works too, and then needs neither `--project` nor
+`--organization`; the same goes for the account's keys and HMAC keys.
+
+Then grant it a role with a role binding, as above. The guide for GitHub
+Actions:
 <https://docs.origincloud.eu/docs/iam/github-actions/index.html.md>.
+
 An `EXTERNAL` service account authenticates with a key instead.
 `origin iam create-service-account-key --service-account <service_account> --credentials-file <file>`
 writes its private key, returned this once, to the credentials file: the

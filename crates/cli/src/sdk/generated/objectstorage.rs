@@ -59,6 +59,18 @@ pub enum Commands {
         long_about = "Sets or removes a bucket's static website, and returns the bucket. The site is served at the bucket's `websiteUri`, `https://{bucket}.website.{region}.origincloud.zone/`. An unset or empty `--website` removes the site; removing it from a bucket that has none succeeds and changes nothing, as does setting the configuration the bucket has already.\n\nA website is served only while the bucket is `PUBLIC_READ`: setting one on a `PRIVATE` bucket is refused with `FAILED_PRECONDITION`, \"make the bucket public first\". Making a website bucket `PRIVATE` later is allowed: the site stops being served, and its configuration is kept, so making the bucket public again serves it again. A bucket whose name has a dot can't have a website, because the website host's certificate covers one label: `FAILED_PRECONDITION`. A bucket the platform blocked for abuse (`blocked`) can have its website removed, but not set: `FAILED_PRECONDITION`. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. Needs `objectstorage.bucket.set_website` on the bucket, a permission of its own.\n\nS3's `PutBucketWebsite` and `GetBucketWebsite` aren't supported on the S3 endpoint; this method is the only way to configure a website."
     )]
     SetBucketWebsite(SetBucketWebsiteArgs),
+    #[command(
+        name = "get-bucket-versioning",
+        about = "Returns a bucket's versioning, read from the bucket's storage at the time of the call: the same state S3's `GetBucketVersioning` (`GET /{bucket}?versioning`) reports, whichever of the two set it",
+        long_about = "Returns a bucket's versioning, read from the bucket's storage at the time of the call: the same state S3's `GetBucketVersioning` (`GET /{bucket}?versioning`) reports, whichever of the two set it. Needs `objectstorage.bucket.get_versioning` on the bucket, the permission S3's `GetBucketVersioning` needs. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. If the bucket's storage can't be asked now, the call is refused with `UNAVAILABLE`, to be retried."
+    )]
+    GetBucketVersioning(GetBucketVersioningArgs),
+    #[command(
+        name = "set-bucket-versioning",
+        about = "Turns a bucket's versioning on (`ENABLED`) or pauses it (`SUSPENDED`), and returns the versioning as it stands after, as S3's `PutBucketVersioning` (`PUT /{bucket}?versioning`) does: the two set the same state, and either reads what the other set",
+        long_about = "Turns a bucket's versioning on (`ENABLED`) or pauses it (`SUSPENDED`), and returns the versioning as it stands after, as S3's `PutBucketVersioning` (`PUT /{bucket}?versioning`) does: the two set the same state, and either reads what the other set. Setting the state the bucket has already succeeds and changes nothing. A bucket can't go back to `UNVERSIONED` once versioning was enabled: `UNVERSIONED` and `STATUS_UNSPECIFIED` are refused with `BAD_REQUEST`.\n\nA bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. A bucket the platform blocked for abuse (`blocked`) is refused with `FAILED_PRECONDITION`. A bucket whose storage is still being set up (`CREATING`), or whose storage can't be asked now, is refused with `UNAVAILABLE`, to be retried. Needs `objectstorage.bucket.set_versioning` on the bucket, the permission S3's `PutBucketVersioning` needs."
+    )]
+    SetBucketVersioning(SetBucketVersioningArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -77,6 +89,8 @@ pub async fn run(
             set_bucket_public_access(ctx, args).await
         }
         Commands::SetBucketWebsite(args) => set_bucket_website(ctx, args).await,
+        Commands::GetBucketVersioning(args) => get_bucket_versioning(ctx, args).await,
+        Commands::SetBucketVersioning(args) => set_bucket_versioning(ctx, args).await,
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -636,6 +650,138 @@ async fn call_set_bucket_website(
 > {
     ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
         .set_bucket_website(request)
+        .await
+}
+/// The flags of `get-bucket-versioning`.
+#[derive(clap::Args, Debug)]
+pub struct GetBucketVersioningArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The versioning to return,
+    /// `projects/{project}/regions/{region}/buckets/{bucket}/versioning`.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}/versioning`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}/versioning`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+}
+async fn get_bucket_versioning(
+    ctx: &Context<'_>,
+    args: GetBucketVersioningArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/versioning"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/versioning"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let request = ::origincloud_objectstorage::v1beta1::GetBucketVersioningRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_bucket_versioning(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.BucketVersioning")
+}
+async fn call_get_bucket_versioning(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::GetBucketVersioningRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::BucketVersioning,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .get_bucket_versioning(request)
+        .await
+}
+/// The flags of `set-bucket-versioning`.
+#[derive(clap::Args, Debug)]
+pub struct SetBucketVersioningArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The versioning to set,
+    /// `projects/{project}/regions/{region}/buckets/{bucket}/versioning`.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}/versioning`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}/versioning`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+    /// `ENABLED` to keep every object's earlier versions, `SUSPENDED` to stop
+    /// keeping new ones. `UNVERSIONED` and `STATUS_UNSPECIFIED` are refused
+    /// with `BAD_REQUEST`.
+    #[arg(long = "status", value_parser = ["UNVERSIONED", "ENABLED", "SUSPENDED"])]
+    pub status: String,
+    /// A UUID; a repeat with the same id within a day returns the versioning
+    /// as the first request left it instead of setting it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn set_bucket_versioning(
+    ctx: &Context<'_>,
+    args: SetBucketVersioningArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/versioning"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/versioning"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let request = ::origincloud_objectstorage::v1beta1::SetBucketVersioningRequest {
+        name,
+        status: ::origincloud_objectstorage::v1beta1::bucket_versioning::Status::from_str_name(
+                &args.status,
+            )
+            .map_or(0, |v| v as i32),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_set_bucket_versioning(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.BucketVersioning")
+}
+async fn call_set_bucket_versioning(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::SetBucketVersioningRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::BucketVersioning,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .set_bucket_versioning(request)
         .await
 }
 /// A `::origincloud_objectstorage::v1beta1::bucket::Website` from its `KEY=VALUE,...` form; a key that is a field only the
