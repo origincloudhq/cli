@@ -2383,6 +2383,8 @@ pub struct CreateRoleBindingArgs {
     /// `//iam.origincloudapis.eu/users/{user}`, one of the organization's
     /// service accounts,
     /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`,
+    /// one of its projects' service accounts,
+    /// `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`,
     /// or a platform service agent,
     /// `//iam.origincloudapis.eu/serviceAgents/{service_agent}`. A pending
     /// binding's member is `user:{email}`, the address it was granted to,

@@ -19,8 +19,8 @@ use crate::output::SerializableOutput;
 pub enum Commands {
     #[command(
         name = "get-grant",
-        about = "Returns a grant that hasn't expired; an expired one is `NOT_FOUND`",
-        long_about = "Returns a grant that hasn't expired; an expired one is `NOT_FOUND`. A grant made moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable, until its zone's change arrives. Needs `kms.grant.get` on the key."
+        about = "Returns a grant that hasn't expired",
+        long_about = "Returns a grant that hasn't expired. An expired one is `NOT_FOUND`. A grant made moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable, until its zone's change arrives. Needs `kms.grant.get` on the key."
     )]
     GetGrant(GetGrantArgs),
     #[command(
@@ -31,8 +31,8 @@ pub enum Commands {
     ListGrants(ListGrantsArgs),
     #[command(
         name = "create-grant",
-        about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key",
-        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host, refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key. Needs `kms.grant.create` on the key."
+        about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host",
+        long_about = "Makes a grant on an `ENCRYPT_DECRYPT` key for one host. Refused with `BAD_REQUEST` for a key of another purpose, a host that isn't one of the region's, an empty encryption context, or a `--ttl` outside 1 to 60 minutes, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for an encryption context retired on the key. Needs `kms.grant.create` on the key."
     )]
     CreateGrant(CreateGrantArgs),
     #[command(
@@ -43,8 +43,8 @@ pub enum Commands {
     RenewGrant(RenewGrantArgs),
     #[command(
         name = "delete-grant",
-        about = "Ends a grant before it expires: from then on it opens nothing",
-        long_about = "Ends a grant before it expires: from then on it opens nothing. Needs `kms.grant.delete` on the key."
+        about = "Ends a grant before it expires",
+        long_about = "Ends a grant before it expires. From then on it opens nothing. Needs `kms.grant.delete` on the key."
     )]
     DeleteGrant(DeleteGrantArgs),
     #[command(
@@ -67,56 +67,56 @@ pub enum Commands {
     CreateKey(CreateKeyArgs),
     #[command(
         name = "update-key",
-        about = "Enables or disables a key, or changes its tags: `--state` and `--tag` are the fields it changes",
-        long_about = "Enables or disables a key, or changes its tags: `--state` and `--tag` are the fields it changes. A disabled key refuses every operation but GetPublicKey with `CONFLICT` until it is enabled again. Setting the state or the tags the key has already succeeds and changes nothing. A deleted key can't be changed: undelete it first. A key the platform manages (`platformManaged`) is refused with `FORBIDDEN`, even when the request would change nothing. Needs `kms.key.update` on the key."
+        about = "Enables or disables a key, or changes its tags",
+        long_about = "Enables or disables a key, or changes its tags. `--state` and `--tag` are the fields it changes. A disabled key refuses every operation but GetPublicKey with `CONFLICT` until it is enabled again. Setting the state or the tags the key has already succeeds and changes nothing. A deleted key can't be changed: undelete it first. A key the platform manages (`platformManaged`) is refused with `FORBIDDEN`, even when the request would change nothing. Needs `kms.key.update` on the key."
     )]
     UpdateKey(UpdateKeyArgs),
     #[command(
         name = "delete-key",
-        about = "Deletes a key: it becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`",
-        long_about = "Deletes a key: it becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`. Until then UndeleteKey restores it, disabled. After it, nothing it encrypted can ever be decrypted again. Deleting a deleted key succeeds and changes nothing. A key the platform manages is refused with `FORBIDDEN`, deleted or not. Needs `kms.key.delete` on the key."
+        about = "Deletes a key",
+        long_about = "Deletes a key. It becomes `DELETED` at once, refuses every operation but GetPublicKey, and its material is destroyed at `purgeTime`, after `--destroy-delay`. Until then UndeleteKey restores it, disabled. After it, nothing it encrypted can ever be decrypted again. Deleting a deleted key succeeds and changes nothing. A key the platform manages is refused with `FORBIDDEN`, deleted or not. Needs `kms.key.delete` on the key."
     )]
     DeleteKey(DeleteKeyArgs),
     #[command(
         name = "undelete-key",
-        about = "Restores a deleted key whose material isn't destroyed yet: it becomes `DISABLED`, to be enabled with UpdateKey",
-        long_about = "Restores a deleted key whose material isn't destroyed yet: it becomes `DISABLED`, to be enabled with UpdateKey. Refused with `CONFLICT` for a key that isn't deleted, or whose `purgeTime` has passed, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.undelete` on the key, which `kms.key.delete` doesn't include."
+        about = "Restores a deleted key whose material isn't destroyed yet",
+        long_about = "Restores a deleted key whose material isn't destroyed yet. It becomes `DISABLED`, to be enabled with UpdateKey. Refused with `CONFLICT` for a key that isn't deleted, or whose `purgeTime` has passed, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.undelete` on the key, which `kms.key.delete` doesn't include."
     )]
     UndeleteKey(UndeleteKeyArgs),
     #[command(
         name = "rotate-key",
-        about = "Adds a new version to a key and makes it the primary: new ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable",
-        long_about = "Adds a new version to a key and makes it the primary: new ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable. Refused with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.rotate` on the key."
+        about = "Adds a new version to a key and makes it the primary",
+        long_about = "Adds a new version to a key and makes it the primary. New ciphertexts and signatures use it, and every earlier version still decrypts and its public key stays readable. Refused with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` for a key the platform manages. Needs `kms.key.rotate` on the key."
     )]
     RotateKey(RotateKeyArgs),
     #[command(
         name = "retire-encryption-context",
-        about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`",
-        long_about = "Retires an encryption context on a key the platform manages, for good: from then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the key, which no customer role holds.\n\nA ciphertext made under the context never decrypts again, wherever a copy of it is kept. It can't be undone, so it needs `--yes`."
+        about = "Retires an encryption context on a key the platform manages, for good",
+        long_about = "Retires an encryption context on a key the platform manages, for good. From then on every zone refuses Encrypt, Decrypt and GenerateDataKey under exactly that context, and the making, renewal and use of a grant constrained to it, each with `FORBIDDEN`. A ciphertext made under it, wherever a copy of it is kept, never decrypts again. Only the platform retires a context: the storage service retires a deleted volume's `volume` context. Retiring a context already retired succeeds and changes nothing. Refused with `FORBIDDEN` for a key the platform doesn't manage and for anyone but a platform service agent, and with `BAD_REQUEST` for an empty context. Needs `kms.key.retire_context` on the key, which no customer role holds.\n\nA ciphertext made under the context never decrypts again, wherever a copy of it is kept. It can't be undone, so it needs `--yes`."
     )]
     RetireEncryptionContext(RetireEncryptionContextArgs),
     #[command(
         name = "encrypt",
-        about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context",
-        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key's primary version, bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, with `BAD_REQUEST` for a signing key, and with `FORBIDDEN` under a context retired on the key. Needs `kms.key.encrypt` on the key."
+        about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key",
+        long_about = "Encrypts up to 64 KiB with an `ENCRYPT_DECRYPT` key. The key's primary version encrypts, and the ciphertext is bound to the encryption context. For more data, encrypt it yourself with a data key from GenerateDataKey. Refused with `CONFLICT` for a key that isn't enabled, with `BAD_REQUEST` for a signing key, and with `FORBIDDEN` under a context retired on the key. Needs `kms.key.encrypt` on the key."
     )]
     Encrypt(EncryptArgs),
     #[command(
         name = "decrypt",
-        about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context",
-        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key, given the same encryption context. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` under a context retired on the key, whatever the ciphertext. Needs `kms.key.decrypt` on the key."
+        about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key",
+        long_about = "Decrypts a ciphertext Encrypt or GenerateDataKey made with this key. It takes the same encryption context the ciphertext was made with. Refused with `BAD_REQUEST` for a ciphertext that doesn't decrypt under this key and context, with `CONFLICT` for a key that isn't enabled, and with `FORBIDDEN` under a context retired on the key, whatever the ciphertext. Needs `kms.key.decrypt` on the key."
     )]
     Decrypt(DecryptArgs),
     #[command(
         name = "generate-data-key",
-        about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context",
-        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted under an `ENCRYPT_DECRYPT` key's primary version with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Refused with `FORBIDDEN` under a context retired on the key. Needs `kms.key.generate_data_key` on the key."
+        about = "Returns a new random 256-bit data key, in plaintext and encrypted",
+        long_about = "Returns a new random 256-bit data key, in plaintext and encrypted. An `ENCRYPT_DECRYPT` key's primary version encrypts it, with the encryption context. Encrypt your data with the plaintext, keep only the ciphertext beside it, and recover the data key with Decrypt when you need it. Refused with `FORBIDDEN` under a context retired on the key. Needs `kms.key.generate_data_key` on the key."
     )]
     GenerateDataKey(GenerateDataKeyArgs),
     #[command(
         name = "sign",
-        about = "Signs up to 64 KiB with a signing key's primary version, or the version `--key-version` names",
-        long_about = "Signs up to 64 KiB with a signing key's primary version, or the version `--key-version` names. ECDSA hashes the data with SHA-256 itself: send the data, not a digest. Refused with `CONFLICT` for a key that isn't enabled, and with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.sign` on the key."
+        about = "Signs up to 64 KiB with a signing key",
+        long_about = "Signs up to 64 KiB with a signing key. The key's primary version signs, or the version `--key-version` names. ECDSA hashes the data with SHA-256 itself: send the data, not a digest. Refused with `CONFLICT` for a key that isn't enabled, and with `BAD_REQUEST` for an `ENCRYPT_DECRYPT` key. Needs `kms.key.sign` on the key."
     )]
     Sign(SignArgs),
     #[command(
@@ -1217,7 +1217,7 @@ pub struct DecryptArgs {
     /// Its id, completed with `--project` and `--region`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}`, or its relative name, `projects/{project}/regions/{region}/keys/{key}`.
     #[arg(long = "key", value_name = "KEY")]
     pub key: String,
-    /// What Encrypt or GenerateDataKey returned as `--ciphertext-file`.
+    /// The ciphertext Encrypt or GenerateDataKey returned.
     ///
     /// Read from the file at the path, or from standard input with `-`, byte for byte.
     #[arg(long = "ciphertext-file", value_name = "PATH")]
@@ -1400,13 +1400,12 @@ pub struct SignArgs {
     /// Read from the file at the path, or from standard input with `-`, byte for byte.
     #[arg(long = "data-file", value_name = "PATH")]
     pub data_file: String,
-    /// The full name of the version of `--key` to sign with,
-    /// `//kms.origincloudapis.eu/{name}/versions/{version}`.
-    /// Without it, the key's primary version signs. Name it when the
-    /// signature's verifiers must know the version before the signature
-    /// exists, for example a token whose header names its key: the primary
-    /// can change between reading it and signing. Refused with `BAD_REQUEST`
-    /// for a version of another key or a destroyed version.
+    /// The version of the key to sign with. Without it, the key's primary
+    /// version signs. GetKey returns the full name of each version. Name one
+    /// when the signature's verifiers must know the version before the
+    /// signature exists, for example a token whose header names its key: the
+    /// primary can change between reading it and signing. Refused with
+    /// `BAD_REQUEST` for a version of another key or a destroyed version.
     ///
     /// Its id, completed with `--project`, `--region` and `--key`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}/versions/{version}`. A resource of another scope takes its full name.
     #[arg(long = "key-version", value_name = "NAME")]
@@ -1497,8 +1496,7 @@ pub struct GetPublicKeyArgs {
     /// The key: its id, completed with `--project` and `--region`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}`, or its relative name, `projects/{project}/regions/{region}/keys/{key}`. Needed unless `--version` is given a whole name, which has it.
     #[arg(long = "key", value_name = "KEY")]
     pub key: Option<String>,
-    /// The public key to return: a key version's name followed by
-    /// `/publicKey`.
+    /// The public key to return: that of a key version.
     ///
     /// Its id, completed with `--project` and `--region` and `--key`, or its full name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}/versions/{version}/publicKey`, or its relative name, `projects/{project}/regions/{region}/keys/{key}/versions/{version}/publicKey`.
     #[arg(long = "version", value_name = "VERSION")]
