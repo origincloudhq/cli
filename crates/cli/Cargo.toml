@@ -74,6 +74,9 @@ tokio = { workspace = true, features = ["fs", "io-std"] }
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
+# YAML, which a configuration block's file may be and the human formats
+# show it as.
+yaml_serde.workspace = true
 # User data and other bytes given as base64 (`--user-data-base64`).
 base64.workspace = true
 # The human output formats: colour that turns itself off where it can't be

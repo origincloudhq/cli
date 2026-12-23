@@ -977,6 +977,10 @@ pub fn duration(value: &str) -> Result<origincloud_core::protobuf::Duration, Str
     Ok(total.into())
 }
 
+// What the flags of a configuration block use.
+use super::config_block::whole_numbers;
+pub use super::config_block::{config_block, with_config_block};
+
 // What the flags of nested messages, JSON values and timestamps use.
 #[allow(unused_imports)]
 pub use super::nested::{
@@ -1106,10 +1110,11 @@ pub fn json(
     value: &impl Serialize,
     message: &'static str,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    Ok(Box::new(Json(
-        serde_json::to_value(value)?,
-        Shape::Message(message),
-    )))
+    let mut value = serde_json::to_value(value)?;
+    if let Some(descriptor) = crate::descriptors::message(message) {
+        whole_numbers(&mut value, &descriptor);
+    }
+    Ok(Box::new(Json(value, Shape::Message(message))))
 }
 
 /// A list response in its JSON mapping, with its list, `listing`'s
@@ -1121,6 +1126,11 @@ pub fn list_json(
     listing: Listing,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let mut value = serde_json::to_value(value)?;
+    let item = listing.item.and_then(crate::descriptors::message);
+    let items = value.get_mut(listing.field).and_then(|v| v.as_array_mut());
+    if let (Some(item), Some(items)) = (item, items) {
+        items.iter_mut().for_each(|i| whole_numbers(i, &item));
+    }
     if let Some(object) = value.as_object_mut() {
         object
             .entry(listing.field)

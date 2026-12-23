@@ -658,6 +658,34 @@ method = "LaunchInstance"
 field = "launch_template_data"
 why = "With `--launch-template`, the fields given override the version's, so a key the recipe requires, such as `instance_type`, isn't required here."
 
+# Fields that are any JSON object, whose keys the API doesn't define, which a
+# command also takes as data: `--{field}-file`, a YAML or JSON file, and
+# `--{field} KEY.PATH=VALUE` settings applied over it. `field`, a field of the
+# request or of the resource it carries (`instance.image_config`), is the block
+# itself, or the message field holding it, `within` naming the block's field.
+[[config_block]]
+service = "compute"
+method = "CreateInstance"
+field = "instance.image_config"
+
+[[config_block]]
+service = "compute"
+method = "LaunchInstance"
+field = "launch_template_data"
+within = "image_config"
+
+[[config_block]]
+service = "compute"
+method = "CreateLaunchTemplate"
+field = "launch_template.launch_template_data"
+within = "image_config"
+
+[[config_block]]
+service = "compute"
+method = "CreateLaunchTemplateVersion"
+field = "launch_template_data"
+within = "image_config"
+
 # Flags of a method that set one field of a message field of its request,
 # however deep, so that the common case needs no `KEY=VALUE` pairs or JSON.
 # `path` goes from the message through its fields; a list of messages on the

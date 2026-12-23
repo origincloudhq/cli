@@ -7,6 +7,7 @@
 //! API's descriptors say of a response's fields (see [`schema`]) decides
 //! how each shows. [`format_for_stdout`] picks the format.
 
+mod config_schema;
 mod detail;
 mod format;
 mod schema;
