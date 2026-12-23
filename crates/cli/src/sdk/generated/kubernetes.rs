@@ -37,8 +37,8 @@ pub enum Commands {
     CreateCluster(CreateClusterArgs),
     #[command(
         name = "update-cluster",
-        about = "Changes a cluster's tags, its endpoint allow-list, or both",
-        long_about = "Changes a cluster's tags, its endpoint allow-list, or both. Needs `kubernetes.cluster.update` on the cluster. The cluster answers with the change at once. A `DELETING` cluster changes no more, and a `FAILED` one keeps its endpoint allow-list."
+        about = "Changes a cluster's tags, its endpoint allow-list, its Kubernetes version, or any of them together",
+        long_about = "Changes a cluster's tags, its endpoint allow-list, its Kubernetes version, or any of them together. Needs `kubernetes.cluster.update` on the cluster. The cluster answers with the change at once. A `DELETING` cluster changes no more, and a `FAILED` one keeps its endpoint allow-list.\n\nA new `--kubernetes-version` upgrades the control plane: the cluster is `UPDATING`, its API answering, until all of the control plane runs the new version, then `RUNNING`. An upgrade goes to the next minor version only, and can't be undone. It is refused with `FAILED_PRECONDITION` for a version that skips a minor version or is older than the cluster's, for a cluster that isn't `RUNNING`, and while a node pool runs a version older than the cluster's: upgrade the control plane first, then each node pool, before the next upgrade. The nodes keep their version."
     )]
     UpdateCluster(UpdateClusterArgs),
     #[command(
@@ -79,8 +79,8 @@ pub enum Commands {
     CreateNodePool(CreateNodePoolArgs),
     #[command(
         name = "update-node-pool",
-        about = "Changes a node pool's node count, its nodes' labels or its tags",
-        long_about = "Changes a node pool's node count, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed or labelled; the operation is done once it is `RUNNING` again, with every node registered in the cluster, or failed once it is `FAILED`."
+        about = "Changes a node pool's Kubernetes version, its node count, its nodes' labels or its tags",
+        long_about = "Changes a node pool's Kubernetes version, its node count, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed, labelled or upgraded; the operation is done once it is `RUNNING` again, with every node registered in the cluster, or failed once it is `FAILED`.\n\nA new `--kubernetes-version` upgrades the nodes one by one: a node of the new version is launched beyond the node count, and once it is ready in the cluster, one old node is drained and its instance deleted. When a drain takes longer than 15 minutes, a new node isn't ready in time or can't be launched, the upgrade pauses: the operation fails with `FAILED_PRECONDITION`, the node pool stays `UPDATING`, `stateReason` says what holds it up, and no further node is replaced. It goes on by itself once the cause is resolved. An upgrade can't be undone."
     )]
     UpdateNodePool(UpdateNodePoolArgs),
     #[command(
@@ -288,8 +288,11 @@ pub struct CreateClusterArgs {
     #[arg(long = "region", value_name = "REGION")]
     pub region: Option<String>,
     /// The Kubernetes minor version the control plane runs, `{major}.{minor}`
-    /// such as `1.31`. It must be one the region supports; a create with another
-    /// is refused with `BAD_REQUEST`.
+    /// such as `1.31`. It must be one the region supports; another is refused
+    /// with `BAD_REQUEST`. An update to the next minor version upgrades the
+    /// control plane: this is the new version at once, and while the cluster
+    /// is `UPDATING` its API may still serve the one before. The version the
+    /// cluster has already changes nothing.
     #[arg(long = "kubernetes-version")]
     pub kubernetes_version: String,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -369,7 +372,13 @@ async fn call_create_cluster(
             true
         ).multiple(
             true
-        ).args(["tag", "no_tags", "endpoint_allow_list", "no_endpoint_allow_list"])
+        ).args(
+            ["kubernetes_version",
+            "tag",
+            "no_tags",
+            "endpoint_allow_list",
+            "no_endpoint_allow_list"]
+        )
     )
 )]
 pub struct UpdateClusterArgs {
@@ -384,6 +393,16 @@ pub struct UpdateClusterArgs {
     /// Its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}`.
     #[arg(long = "cluster", value_name = "CLUSTER")]
     pub cluster: String,
+    /// The Kubernetes minor version the control plane runs, `{major}.{minor}`
+    /// such as `1.31`. It must be one the region supports; another is refused
+    /// with `BAD_REQUEST`. An update to the next minor version upgrades the
+    /// control plane: this is the new version at once, and while the cluster
+    /// is `UPDATING` its API may still serve the one before. The version the
+    /// cluster has already changes nothing.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "kubernetes-version")]
+    pub kubernetes_version: Option<String>,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
     /// console shows.
     ///
@@ -441,6 +460,10 @@ async fn update_cluster(
         ..::core::default::Default::default()
     };
     let mut paths: Vec<String> = Vec::new();
+    if let Some(value) = args.kubernetes_version.clone() {
+        cluster.kubernetes_version = value;
+        paths.push("kubernetes_version".to_owned());
+    }
     if args.no_tags || !args.tag.is_empty() {
         cluster.tags = tags(&args.tag);
         paths.push("tags".to_owned());
@@ -920,6 +943,20 @@ pub struct CreateNodePoolArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// The Kubernetes minor version the nodes run, `{major}.{minor}` such as
+    /// `1.31`: the cluster's `--kubernetes-version`, or the minor version before
+    /// it. The cluster's when left empty at creation. It must be one the region
+    /// supports; a create with another is refused with `BAD_REQUEST`, and one
+    /// that is newer than the cluster's, or more than one minor version older,
+    /// with `FAILED_PRECONDITION`.
+    ///
+    /// An update to a newer one upgrades the nodes one by one, by one minor
+    /// version at a time and up to the cluster's; an older one, one newer than
+    /// the cluster's and one that skips a minor version are refused with
+    /// `FAILED_PRECONDITION`. While the nodes are upgraded, this is the version
+    /// they are upgraded to.
+    #[arg(long = "kubernetes-version")]
+    pub kubernetes_version: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of creating a second node pool. One is generated when not given.
     #[arg(long = "request-id")]
@@ -993,6 +1030,7 @@ async fn create_node_pool(
         node_labels: tags(&args.node_label),
         node_taints,
         tags: tags(&args.tag),
+        kubernetes_version: args.kubernetes_version.clone().unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_kubernetes::v1beta1::CreateNodePoolRequest {
@@ -1030,7 +1068,14 @@ async fn call_create_node_pool(
             true
         ).multiple(
             true
-        ).args(["node_count", "node_label", "no_node_labels", "tag", "no_tags"])
+        ).args(
+            ["node_count",
+            "node_label",
+            "no_node_labels",
+            "tag",
+            "no_tags",
+            "kubernetes_version"]
+        )
     )
 )]
 pub struct UpdateNodePoolArgs {
@@ -1075,6 +1120,22 @@ pub struct UpdateNodePoolArgs {
     /// Remove all of its tags.
     #[arg(long = "no-tags", conflicts_with = "tag")]
     pub no_tags: bool,
+    /// The Kubernetes minor version the nodes run, `{major}.{minor}` such as
+    /// `1.31`: the cluster's `--kubernetes-version`, or the minor version before
+    /// it. The cluster's when left empty at creation. It must be one the region
+    /// supports; a create with another is refused with `BAD_REQUEST`, and one
+    /// that is newer than the cluster's, or more than one minor version older,
+    /// with `FAILED_PRECONDITION`.
+    ///
+    /// An update to a newer one upgrades the nodes one by one, by one minor
+    /// version at a time and up to the cluster's; an older one, one newer than
+    /// the cluster's and one that skips a minor version are refused with
+    /// `FAILED_PRECONDITION`. While the nodes are upgraded, this is the version
+    /// they are upgraded to.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "kubernetes-version")]
+    pub kubernetes_version: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the node pool again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -1136,6 +1197,10 @@ async fn update_node_pool(
     if args.no_tags || !args.tag.is_empty() {
         node_pool.tags = tags(&args.tag);
         paths.push("tags".to_owned());
+    }
+    if let Some(value) = args.kubernetes_version.clone() {
+        node_pool.kubernetes_version = value;
+        paths.push("kubernetes_version".to_owned());
     }
     let request = ::origincloud_kubernetes::v1beta1::UpdateNodePoolRequest {
         node_pool: Some(node_pool),
