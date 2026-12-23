@@ -56,7 +56,7 @@ pub enum Commands {
     #[command(
         name = "generate-node-join-token",
         about = "Generates the token a node uses to join the cluster: a bootstrap token, with the cluster's endpoint and the certificate authority its API server's certificate is checked against",
-        long_about = "Generates the token a node uses to join the cluster: a bootstrap token, with the cluster's endpoint and the certificate authority its API server's certificate is checked against. A node's image calls it once, as it boots, and you don't need to call it yourself.\n\nOnly an instance of one of the cluster's node pools may call it, with its instance credential, running as the cluster's node service account. Any other caller is refused with `PERMISSION_DENIED`, a person's or a service account's own token included. Each instance gets one token, at its first call; a second call is refused with `FAILED_PRECONDITION`. So is a call for a cluster that isn't `RUNNING` or `UPDATING`, or for an instance that isn't starting or running, or whose node pool is being deleted.\n\nThe token is issued once per instance. It is removed from the cluster shortly after the instance's node has registered, and it expires 15 minutes after it was generated: until then the cluster accepts it, as it does any bootstrap token. It can only register a node: it belongs to the group the cluster binds node registration to, and to no other.\n\nAn instance whose call was answered but that didn't join, because the answer was lost or its boot failed after it, can't get another token: replace the instance. Its node pool doesn't replace it on its own."
+        long_about = "Generates the token a node uses to join the cluster: a bootstrap token, with the cluster's endpoint and the certificate authority its API server's certificate is checked against. A node's image calls it once, as it boots, and you don't need to call it yourself.\n\nOnly an instance of one of the cluster's node pools may call it, with its instance credential, running as the cluster's node service account. Any other caller is refused with `PERMISSION_DENIED`, a person's or a service account's own token included. Each instance gets one token, at its first call; a second call is refused with `FAILED_PRECONDITION`. So is a call for a cluster that isn't `RUNNING` or `UPDATING`, or for an instance that isn't starting or running, or whose node pool is being deleted.\n\nThe token is issued once per instance. It is removed from the cluster shortly after the instance's node has registered, and it expires 15 minutes after it was generated: until then the cluster accepts it, as it does any bootstrap token. It can only register a node: it belongs to the group the cluster binds node registration to, and to no other.\n\nAn instance whose call was answered but that didn't join, because the answer was lost or its boot failed after it, can't get another token. Its node pool replaces it: an instance whose node isn't registered in the cluster within 20 minutes of its launch is terminated, and a new one is launched in its place. After 3 failed joins in a row the node pool is `FAILED`, and no more are launched."
     )]
     GenerateNodeJoinToken(GenerateNodeJoinTokenArgs),
     #[command(
@@ -74,13 +74,13 @@ pub enum Commands {
     #[command(
         name = "create-node-pool",
         about = "Creates a node pool in a cluster",
-        long_about = "Creates a node pool in a cluster. Needs `kubernetes.node_pool.create` on the cluster. Its nodes are instances in the cluster's project and count against its compute quotas. The node pool is `PROVISIONING` at once; the operation is done once it is `RUNNING`, with its nodes joined, or failed once it is `FAILED`."
+        long_about = "Creates a node pool in a cluster. Needs `kubernetes.node_pool.create` on the cluster. Its nodes are instances in the cluster's project and count against its compute quotas. The node pool is `PROVISIONING` at once; the operation is done once it is `RUNNING`, with every node registered in the cluster, or failed once it is `FAILED`."
     )]
     CreateNodePool(CreateNodePoolArgs),
     #[command(
         name = "update-node-pool",
         about = "Changes a node pool's node count, its nodes' labels or its tags",
-        long_about = "Changes a node pool's node count, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed or labelled; the operation is done once it is `RUNNING` again."
+        long_about = "Changes a node pool's node count, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed or labelled; the operation is done once it is `RUNNING` again, with every node registered in the cluster, or failed once it is `FAILED`."
     )]
     UpdateNodePool(UpdateNodePoolArgs),
     #[command(
