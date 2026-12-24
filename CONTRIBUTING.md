@@ -292,6 +292,12 @@ service, method and request field (`pvs`, `UpdateVolume`, `volume.size_gib`):
   its flag is `--{field}-file`, and the value is the file's content without
   its final newline. Generation fails for a field that isn't a string: a
   `bytes` field is read from a file without an entry;
+- `[[config_block]]` names a `google.protobuf.Struct` field of a method's
+  request or of the resource it carries (`instance.image_config`), or the
+  message field holding it, `within` naming the block's field. Its command
+  also takes the block as data, `--{field}-file` (YAML or JSON) and
+  `--{field} KEY.PATH=VALUE` (`src/sdk/config_block.rs`). Generation fails
+  for a field that isn't a struct;
 - `[[partial]]` names a message field of a method's request, such as
   `LaunchInstance`'s `launch_template_data`, whose `KEY=VALUE` form requires
   none of the keys its message requires, because the field overrides another

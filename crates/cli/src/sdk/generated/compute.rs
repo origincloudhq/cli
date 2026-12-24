@@ -1957,6 +1957,20 @@ pub struct CreateInstanceArgs {
         )
     )]
     pub image_config_json: Option<JsonArg<::origincloud_core::protobuf::Struct>>,
+    /// `image_config` from a YAML or JSON file, an object at the top; `-` reads standard input. `--image-config` settings are applied over it. Can't be given with `--image-config-json`.
+    #[arg(
+        long = "image-config-file",
+        value_name = "PATH",
+        conflicts_with = "image_config_json"
+    )]
+    pub image_config_file: Option<String>,
+    /// Sets one value of `image_config`, repeatable and applied in order over `--image-config-file`: `KEY.PATH=VALUE`, such as `env.LOG_LEVEL=debug`, the objects on the way created. The value is read as JSON when it parses as JSON (`8080`, `true`, `["a"]`), else as a string; quote it as JSON to send a string that looks like something else (`'"8080"'`). Can't be given with `--image-config-json`.
+    #[arg(
+        long = "image-config",
+        value_name = "KEY.PATH=VALUE",
+        conflicts_with = "image_config_json"
+    )]
+    pub image_config: Vec<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2087,6 +2101,12 @@ async fn create_instance(
         Some(json) => Some(json.0),
         None => None,
     };
+    let image_config = config_block(
+            "image-config",
+            args.image_config_file.as_deref(),
+            &args.image_config,
+        )?
+        .or(image_config);
     let instance = ::origincloud_compute::v1beta1::Instance {
         instance_type,
         image,
@@ -2256,6 +2276,12 @@ pub struct LaunchInstanceArgs {
         conflicts_with = "user_data"
     )]
     pub user_data_base64: Option<String>,
+    /// `image_config` from a YAML or JSON file, an object at the top; `-` reads standard input. `--image-config` settings are applied over it. Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config-file", value_name = "PATH")]
+    pub image_config_file: Option<String>,
+    /// Sets one value of `image_config`, repeatable and applied in order over `--image-config-file`: `KEY.PATH=VALUE`, such as `env.LOG_LEVEL=debug`, the objects on the way created. The value is read as JSON when it parses as JSON (`8080`, `true`, `["a"]`), else as a string; quote it as JSON to send a string that looks like something else (`'"8080"'`). Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config", value_name = "KEY.PATH=VALUE")]
+    pub image_config: Vec<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2465,6 +2491,18 @@ async fn launch_instance(
             ],
         )
         .map_err(::anyhow::Error::msg)?;
+    let launch_template_data = with_config_block(
+        launch_template_data,
+        config_block(
+            "image-config",
+            args.image_config_file.as_deref(),
+            &args.image_config,
+        )?,
+        |m| &mut m.image_config,
+        "image-config",
+        "image_config",
+        "--launch-template-data",
+    )?;
     let launch_template = match args.launch_template.as_deref() {
         Some(v) => {
             reference(
@@ -3615,6 +3653,12 @@ pub struct CreateLaunchTemplateArgs {
         conflicts_with = "user_data"
     )]
     pub user_data_base64: Option<String>,
+    /// `image_config` from a YAML or JSON file, an object at the top; `-` reads standard input. `--image-config` settings are applied over it. Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config-file", value_name = "PATH")]
+    pub image_config_file: Option<String>,
+    /// Sets one value of `image_config`, repeatable and applied in order over `--image-config-file`: `KEY.PATH=VALUE`, such as `env.LOG_LEVEL=debug`, the objects on the way created. The value is read as JSON when it parses as JSON (`8080`, `true`, `["a"]`), else as a string; quote it as JSON to send a string that looks like something else (`'"8080"'`). Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config", value_name = "KEY.PATH=VALUE")]
+    pub image_config: Vec<String>,
     /// The number of the version launches use when they name no version. 1 on
     /// creation; an update sets it to another version the template has.
     #[arg(long = "default-version")]
@@ -3720,6 +3764,18 @@ async fn create_launch_template(
             ],
         )
         .map_err(::anyhow::Error::msg)?;
+    let launch_template_data = with_config_block(
+        launch_template_data,
+        config_block(
+            "image-config",
+            args.image_config_file.as_deref(),
+            &args.image_config,
+        )?,
+        |m| &mut m.image_config,
+        "image-config",
+        "image_config",
+        "--launch-template-data",
+    )?;
     let launch_template = ::origincloud_compute::v1beta1::LaunchTemplate {
         launch_template_data,
         default_version: args.default_version.unwrap_or_default(),
@@ -3968,6 +4024,12 @@ pub struct CreateLaunchTemplateVersionArgs {
         conflicts_with = "user_data"
     )]
     pub user_data_base64: Option<String>,
+    /// `image_config` from a YAML or JSON file, an object at the top; `-` reads standard input. `--image-config` settings are applied over it. Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config-file", value_name = "PATH")]
+    pub image_config_file: Option<String>,
+    /// Sets one value of `image_config`, repeatable and applied in order over `--image-config-file`: `KEY.PATH=VALUE`, such as `env.LOG_LEVEL=debug`, the objects on the way created. The value is read as JSON when it parses as JSON (`8080`, `true`, `["a"]`), else as a string; quote it as JSON to send a string that looks like something else (`'"8080"'`). Can't be given with `image_config` of `--launch-template-data`.
+    #[arg(long = "image-config", value_name = "KEY.PATH=VALUE")]
+    pub image_config: Vec<String>,
 }
 async fn create_launch_template_version(
     ctx: &Context<'_>,
@@ -4071,6 +4133,18 @@ async fn create_launch_template_version(
             ],
         )
         .map_err(::anyhow::Error::msg)?;
+    let launch_template_data = with_config_block(
+        launch_template_data,
+        config_block(
+            "image-config",
+            args.image_config_file.as_deref(),
+            &args.image_config,
+        )?,
+        |m| &mut m.image_config,
+        "image-config",
+        "image_config",
+        "--launch-template-data",
+    )?;
     let request = ::origincloud_compute::v1beta1::CreateLaunchTemplateVersionRequest {
         name,
         launch_template_data,
@@ -5618,5 +5692,6 @@ fn parse_local_disk(
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
     json_arg, key_enum, key_scalar, key_values, required_keys, shortcut_reference,
-    unknown_key, with_shortcuts, JsonArg, Keyed, Shortcut,
+    unknown_key, with_shortcuts, config_block, with_config_block, JsonArg, Keyed,
+    Shortcut,
 };

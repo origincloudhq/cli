@@ -479,6 +479,8 @@ pub fn generate(
         "unique",
         "unknown_key",
         "with_shortcuts",
+        "config_block",
+        "with_config_block",
     ]
     .into_iter()
     .filter(|f| {
@@ -2642,6 +2644,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                     )?;
                     inits.push(init(&ident(f.name()), &expr));
                     shortcut_flags(cx, &mut b, m.name(), &path, &f, &ident(f.name()), &comment)?;
+                    config_block_flags(cx, &mut b, m.name(), &path, &f, &ident(f.name()))?;
                 }
                 if let Some(entry) = cx.policy.one_way(cx.own, m.name(), &path) {
                     one_way.push(one_way_use(
@@ -2851,6 +2854,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
             flag.attrs.push(format!("conflicts_with = {name:?}"));
         }
         shortcut_flags(cx, &mut b, m.name(), field.name(), &field, &fid, &comment)?;
+        config_block_flags(cx, &mut b, m.name(), field.name(), &field, &fid)?;
         b.request.push(init(&fid, &expr));
         if let Some(entry) = cx.policy.one_way(cx.own, m.name(), &name) {
             one_way.push(one_way_use(&mut b, &field, &k, !required, entry)?);
@@ -4609,6 +4613,91 @@ fn shortcut_flags(
         message.full_name(),
         uses.join(", ")
     ));
+    Ok(())
+}
+
+/// Adds the flags `[[config_block]]` gives the field `field` of `method`'s
+/// request, `--{block}-file` and `--{block}`, and the statement that puts
+/// the block they give into `var`, which the field's own flags built.
+fn config_block_flags(
+    cx: &Cx<'_>,
+    b: &mut Build,
+    method: &str,
+    key: &str,
+    field: &FieldDescriptor,
+    var: &str,
+) -> Result<(), String> {
+    let Some(entry) = cx.policy.config_block(cx.own, method, key) else {
+        return Ok(());
+    };
+    let Kind::Message(message) = field.kind() else {
+        return Err(format!(
+            "{} has [[config_block]], but isn't a message",
+            field.full_name()
+        ));
+    };
+    let block = match &entry.within {
+        Some(within) => message
+            .get_field_by_name(within)
+            .ok_or_else(|| format!("[[config_block]]: {} has no field {within}", message.name()))?,
+        None => field.clone(),
+    };
+    if !matches!(block.kind(), Kind::Message(m) if m.full_name() == "google.protobuf.Struct")
+        || block.is_list()
+    {
+        return Err(format!(
+            "[[config_block]]: {} isn't a google.protobuf.Struct",
+            block.full_name()
+        ));
+    }
+    let name = block.name();
+    let flag = name.to_kebab_case();
+    let file = ident(&format!("{name}_file"));
+    let settings = ident(name);
+    let source = format!("--{}", field.name().to_kebab_case());
+    // The field's own JSON flag, or the message's, is the other way to give
+    // the block: clap refuses the first, the runtime the second.
+    let (instead, attrs) = match entry.within {
+        Some(_) => (format!("`{name}` of `{source}`"), Vec::new()),
+        None => (
+            format!("`{source}-json`"),
+            vec![format!(
+                "conflicts_with = {:?}",
+                format!("{}_json", field.name())
+            )],
+        ),
+    };
+    b.add_flag(Flag {
+        ident: file.clone(),
+        long: format!("{flag}-file"),
+        doc: format!(
+            "`{name}` from a YAML or JSON file, an object at the top; `-` reads standard \
+             input. `--{flag}` settings are applied over it. Can't be given with {instead}."
+        ),
+        ty: "Option<String>".to_owned(),
+        attrs: [vec!["value_name = \"PATH\"".to_owned()], attrs.clone()].concat(),
+    })?;
+    b.add_flag(Flag {
+        ident: settings.clone(),
+        long: flag.clone(),
+        doc: format!(
+            "Sets one value of `{name}`, repeatable and applied in order over `--{flag}-file`: \
+             `KEY.PATH=VALUE`, such as `env.LOG_LEVEL=debug`, the objects on the way created. \
+             The value is read as JSON when it parses as JSON (`8080`, `true`, `[\"a\"]`), else \
+             as a string; quote it as JSON to send a string that looks like something else \
+             (`'\"8080\"'`). Can't be given with {instead}."
+        ),
+        ty: "Vec<String>".to_owned(),
+        attrs: [vec!["value_name = \"KEY.PATH=VALUE\"".to_owned()], attrs].concat(),
+    })?;
+    let read = format!("config_block({flag:?}, args.{file}.as_deref(), &args.{settings})?");
+    b.prelude.push(match &entry.within {
+        Some(within) => format!(
+            "let {var} = with_config_block({var}, {read}, |m| &mut m.{}, {flag:?}, {within:?}, {source:?})?;",
+            ident(within)
+        ),
+        None => format!("let {var} = {read}.or({var});"),
+    });
     Ok(())
 }
 

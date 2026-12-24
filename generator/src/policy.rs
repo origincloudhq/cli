@@ -82,6 +82,10 @@ pub struct Policy {
     /// field of its request.
     #[serde(default)]
     pub shortcut: Vec<Shortcut>,
+    /// Free-form object fields a command also takes as a file and
+    /// `KEY.PATH=VALUE` settings.
+    #[serde(default)]
+    pub config_block: Vec<ConfigBlock>,
     /// `bytes` fields of a request taken from a file, or as base64, or
     /// removed.
     #[serde(default)]
@@ -436,6 +440,24 @@ pub struct Shortcut {
     pub bytes_max: Option<usize>,
 }
 
+/// A `google.protobuf.Struct` field of a method's request, whose keys the
+/// API doesn't define (`image_config`), which its command also takes as data:
+/// `--{field}-file`, a YAML or JSON file, and `--{field}`, repeatable
+/// `KEY.PATH=VALUE` settings applied over it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConfigBlock {
+    pub service: String,
+    pub method: String,
+    /// The field of the request, or of the resource it carries, that is the
+    /// block or holds it: `image_config` or `launch_template_data`.
+    pub field: String,
+    /// The block's field of that message, when `field` isn't the block
+    /// itself: `image_config`.
+    #[serde(default)]
+    pub within: Option<String>,
+}
+
 /// A top-level `bytes` field of a request that the command takes from a
 /// file or standard input (`--{flag}`), as base64 (`--{flag}-base64`), or
 /// empties (`--{remove}`): exactly one of the three. More than `max_bytes`
@@ -615,6 +637,13 @@ impl Policy {
             .collect()
     }
 
+    /// The configuration block `field` of `method` is or holds.
+    pub fn config_block(&self, service: &str, method: &str, field: &str) -> Option<&ConfigBlock> {
+        self.config_block
+            .iter()
+            .find(|c| c.service == service && c.method == method && c.field == field)
+    }
+
     pub fn bytes_arg(&self, service: &str, method: &str, field: &str) -> Option<&BytesArg> {
         self.bytes_arg
             .iter()
@@ -710,6 +739,10 @@ impl Policy {
             .shortcut
             .iter()
             .map(|p| (p.service.as_str(), p.method.as_str(), p.field.as_str()));
+        let config_block = self
+            .config_block
+            .iter()
+            .map(|c| (c.service.as_str(), c.method.as_str(), c.field.as_str()));
         let bytes_arg = self
             .bytes_arg
             .iter()
@@ -739,6 +772,7 @@ impl Policy {
             .chain(enum_values)
             .chain(partial)
             .chain(shortcut)
+            .chain(config_block)
             .chain(bytes_arg)
             .chain(exclusive)
             .chain(project_flag)

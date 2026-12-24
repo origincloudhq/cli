@@ -469,6 +469,27 @@ every method of the API, with the API's own descriptions as help:
   `origin compute create-instance` instead to put an instance on network
   interfaces you created beforehand with `origin network
   create-network-interface`.
+- **Image configuration.** An image family can declare a configuration
+  schema, whose fields an instance's `image_config` block holds; `origin
+  compute get-image-family --image-family <family>` lists each version's
+  fields, their types, which are required, their descriptions and the launch
+  rules, and with `-o json` also its `jsonSchema`. `origin compute
+  launch-instance`, `create-instance`, `create-launch-template` and
+  `create-launch-template-version` take the block as `--image-config-file
+  PATH`, a YAML or JSON file (`-` for standard input), and as
+  `--image-config KEY.PATH=VALUE`, repeatable, applied over the file. A
+  value is read as JSON when it parses as JSON, else as a string. A key
+  holding a `.` goes in the file.
+
+  ```sh
+  origin compute launch-instance \
+    --instance-type //compute.origincloudapis.eu/instanceTypes/gp1.core.2 \
+    --image-family //compute.origincloudapis.eu/imageFamilies/<family> \
+    --image-config-file app.yaml --image-config env.LOG_LEVEL=debug
+  ```
+
+  The keys are the family's own, so the CLI checks only that the block is an
+  object; the API checks it against the family's schema.
 - **User data.** `origin compute launch-instance`, `create-launch-template`
   and `create-launch-template-version` take an instance's cloud-init user
   data as `--user-data FILE` (a path, or `-` for standard input; the file's

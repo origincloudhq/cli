@@ -23,6 +23,9 @@ pub(super) enum Kind {
     Reference,
     /// A `map<string, string>`, or any other map.
     Map,
+    /// A `google.protobuf.Struct`: an object whose keys are data, not the
+    /// API's fields.
+    Struct,
     /// A message, by its descriptor when known.
     Message(Option<MessageDescriptor>),
 }
@@ -88,7 +91,7 @@ impl Field {
     /// Whether a table cell can hold it: anything but a message, or a list
     /// of them. A map can, as `KEY=VALUE` pairs.
     pub fn fits_in_a_cell(&self) -> bool {
-        !matches!(self.kind, Kind::Message(_))
+        !matches!(self.kind, Kind::Message(_) | Kind::Struct)
     }
 
     /// What a cell shows for an item that leaves the field out. The API's
@@ -131,10 +134,9 @@ fn message_kind(message: MessageDescriptor) -> Kind {
         | "google.protobuf.UInt64Value"
         | "google.protobuf.FloatValue"
         | "google.protobuf.DoubleValue" => Kind::Number,
+        "google.protobuf.Struct" => Kind::Struct,
         // Their JSON is any JSON: what it holds tells what it is.
-        "google.protobuf.Struct" | "google.protobuf.Value" | "google.protobuf.ListValue" => {
-            Kind::Message(None)
-        }
+        "google.protobuf.Value" | "google.protobuf.ListValue" => Kind::Message(None),
         _ => Kind::Message(Some(message)),
     }
 }

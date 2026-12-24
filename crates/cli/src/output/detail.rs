@@ -6,8 +6,8 @@ use prost_reflect::MessageDescriptor;
 use serde_json::{Map, Value};
 
 use super::schema::{self, Field, Kind};
-use super::text;
 use super::value::{self, Place, Shown};
+use super::{config_schema, text};
 
 /// Between a field's name, padded to the longest of its level, and its
 /// value.
@@ -23,7 +23,9 @@ const NONE: &str = "<none>";
 /// object's fields with what tells it apart and its state first, then its
 /// other scalars in the order the API defines them (by name without
 /// descriptors), then its messages and lists of them, each indented under
-/// its name; a list's items each marked `- `. A timestamp says how long
+/// its name; a list's items each marked `- `. A free-form object, such as
+/// an instance's `imageConfig`, is YAML as it is, since its keys are data,
+/// and a configuration schema is laid out by [`config_schema`]. A timestamp says how long
 /// ago it was, and a state is in its colour. A value with line breaks,
 /// such as a private key, is printed under its name as it is, unindented,
 /// so that it can be copied whole. A field that is `[]` or `{}` isn't
@@ -76,10 +78,20 @@ impl Lines {
         // An `Any` says which message it holds.
         let any = schema::any_message(fields);
         let message = any.as_ref().or(message);
+        if message.is_some_and(|m| m.full_name() == config_schema::MESSAGE) {
+            config_schema::render(out, fields, indent);
+            return;
+        }
 
         let mut entries: Vec<Entry<'_>> = fields
             .iter()
-            .filter(|(key, value)| !key.starts_with("__") && !is_empty(value))
+            .filter(|(key, value)| {
+                let free = || {
+                    let field = message.and_then(|m| schema::field(m, key));
+                    field.is_some_and(|f| Field::of(&f).kind == Kind::Struct)
+                };
+                !key.starts_with("__") && (!is_empty(value) || free())
+            })
             .map(|(key, value)| {
                 let described = message.and_then(|m| schema::field(m, key));
                 let field = described
@@ -91,6 +103,7 @@ impl Lines {
                         text: NONE.to_owned(),
                         style: None,
                     }),
+                    _ if field.kind == Kind::Struct && !field.repeated => None,
                     value => value::show(value, &field, Place::Detail, self.now),
                 };
                 Entry {
@@ -138,6 +151,10 @@ impl Lines {
                 }
                 None => {
                     out.push_str(&format!("{margin}{key}\n"));
+                    if entry.field.kind == Kind::Struct && !entry.field.repeated {
+                        yaml(out, entry.value, indent + STEP);
+                        continue;
+                    }
                     let inner = match entry.field.kind {
                         Kind::Map => None,
                         _ => entry.field.message(),
@@ -180,6 +197,16 @@ impl Lines {
                 }
             }
         }
+    }
+}
+
+/// `value` as YAML, each line at `indent`: every key and value as the API
+/// sent it, the empty ones too.
+fn yaml(out: &mut String, value: &Value, indent: usize) {
+    let text = yaml_serde::to_string(value).unwrap_or_else(|_| value.to_string());
+    let margin = " ".repeat(indent);
+    for line in text.lines() {
+        out.push_str(&format!("{margin}{}\n", text::one_line(line)));
     }
 }
 

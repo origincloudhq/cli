@@ -129,7 +129,7 @@ pub fn with_shortcuts<T: serde::Serialize + DeserializeOwned>(
         Some(value) => serde_json::to_value(value).map_err(|e| e.to_string())?,
         None => serde_json::Value::Object(Default::default()),
     };
-    prune(&mut json);
+    prune(&mut json, crate::descriptors::message(message).as_ref());
     for shortcut in &given {
         let top = shortcut.path.split('.').next().unwrap_or_default();
         if json.get(top).is_some() {
@@ -187,19 +187,33 @@ fn set_path(json: &mut serde_json::Value, path: &str, leaf: serde_json::Value) {
     *at = leaf;
 }
 
-/// Removes what a message's JSON holds only because a field is unset: a null,
-/// an empty string, an empty list.
-fn prune(json: &mut serde_json::Value) {
+/// Removes what the JSON of a `message` holds only because a field is
+/// unset: a null, an empty string, an empty list. What a `Struct` or a
+/// `Value` holds is data, and stays as it is.
+fn prune(json: &mut serde_json::Value, message: Option<&MessageDescriptor>) {
     match json {
         serde_json::Value::Object(object) => {
-            object.retain(|_, v| {
-                prune(v);
+            object.retain(|key, v| {
+                let kind = message.and_then(|m| field_of(m, key)).map(|f| f.kind());
+                let inner = match &kind {
+                    Some(Kind::Message(m)) => Some(m),
+                    _ => None,
+                };
+                if inner.is_some_and(|m| {
+                    matches!(
+                        m.full_name(),
+                        "google.protobuf.Struct" | "google.protobuf.Value"
+                    )
+                }) {
+                    return true;
+                }
+                prune(v, inner);
                 !(v.is_null()
                     || v.as_str().is_some_and(str::is_empty)
                     || v.as_array().is_some_and(Vec::is_empty))
             });
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(prune),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| prune(item, message)),
         _ => {}
     }
 }
@@ -606,7 +620,8 @@ fn is_duration(text: &str) -> bool {
 
 /// A JSON value with no object giving a key twice, which `serde_json`
 /// would read as its last.
-struct NoDuplicates(String);
+#[derive(Default)]
+pub(super) struct NoDuplicates(String);
 
 impl<'de> DeserializeSeed<'de> for NoDuplicates {
     type Value = ();
@@ -644,6 +659,11 @@ impl<'de> Visitor<'de> for NoDuplicates {
     }
 
     fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    // An empty YAML document.
+    fn visit_none<E>(self) -> Result<(), E> {
         Ok(())
     }
 
