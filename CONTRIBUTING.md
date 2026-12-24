@@ -210,7 +210,10 @@ rather than JSON, which no command prints yet.
 A command of a generated group that no method of the API stands behind is
 written by hand and named in `commands.toml`'s `extra_command`
 (`origin network render-vpn-connection-config`, in `src/sdk/vpn_config.rs`,
-renders the far end of a VPN connection from four reads): the generator gives
+renders the far end of a VPN connection from four reads; `origin kubernetes
+get-credentials` and `get-token`, in `src/sdk/cluster_access/`, sign `kubectl`
+in to a cluster, the latter with the STS's OAuth token exchange, which isn't
+in the API definitions): the generator gives
 the group's `Commands` a variant for it, and `run` calls its handler. The
 coverage test checks that each is a command of its group and says why it has no
 method. A secret the API returns once, in the result of an operation (the

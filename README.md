@@ -281,6 +281,42 @@ the connection's type is refused.
 it creates: it writes it to the file `--credentials-file` names (see
 [A service account's credentials file](#a-service-accounts-credentials-file)).
 
+## kubectl: `origin kubernetes get-credentials`
+
+A cluster is signed in to with your Origin identity: it hands out no static
+kubeconfig. With `origin` 7.3.0 or later:
+
+```sh
+origin kubernetes get-credentials my-cluster --project my-project --region eu-central1
+kubectl get nodes
+```
+
+`get-credentials <cluster>` takes the cluster's id, with `--project` and
+`--region` as every command does, or its full name. It merges a cluster, a user
+and a context named `origin_<project>_<region>_<cluster>` into the kubeconfig
+(`--kubeconfig`, else the first file of `KUBECONFIG`, else `~/.kube/config`),
+keeping every other entry, though not the file's comments, and makes the context
+current unless `--no-set-current` is given. A new file is readable by you alone.
+Run it again after anything about the cluster's endpoint changes: the entries
+are replaced in place. A cluster that hasn't been `RUNNING` yet has no endpoint,
+and is refused.
+
+The file holds no token. Its user runs `origin kubernetes get-token --cluster
+<full name>`, `kubectl`'s exec credential plugin, so `origin` must be on the
+`PATH` of whatever runs `kubectl`. It signs in with the credentials the other
+commands use: your login session, `ORIGINCLOUD_ACCESS_TOKEN`, a service
+account's credentials file, a CI job's OIDC token, or an instance's service
+account. A `--config` or `--impersonate-service-account` given to
+`get-credentials` is written into the user's arguments. The command exchanges
+your access token at the security token service for one the cluster's API server
+takes, prints it to `kubectl`, and keeps it nowhere. It never prompts: once your
+login has expired, run `origin id login` again.
+
+You need `roles/kubernetes.admin`, `roles/kubernetes.developer`,
+`roles/kubernetes.viewer` or `roles/owner`, on the cluster or its project. A
+role change shows at the next token: a token already issued keeps its access
+until it expires, at most an hour after it was issued.
+
 ## Objects: `origin s3`
 
 `origin s3` lists, uploads, downloads, copies and deletes the objects of
@@ -359,7 +395,7 @@ A group per service of the API:
   a service account whose federated credential trusts it
   (`assume-service-account --oidc-token-file`). It needs no login.
 - `origin kubernetes`: Kubernetes clusters, a project's in a region, and
-  their node pools.
+  their node pools, and [signing in to them with `kubectl`](#kubectl-origin-kubernetes-get-credentials).
 - `origin kms`: encryption and signing keys, kept by the platform, and
   their versions and public keys; encrypting, decrypting, signing and data
   keys; and the grants that let a platform host use a key.

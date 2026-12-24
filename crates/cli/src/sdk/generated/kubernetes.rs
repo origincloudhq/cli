@@ -101,6 +101,18 @@ pub enum Commands {
         long_about = "Waits until an operation is done or `--timeout` has passed, whichever comes first, and returns it as it is then. It only reads, so a client may repeat it after a transport error.\n\nThe operation is one an `origin kubernetes` command answered with, such as the one `--no-wait` prints. Without `--timeout`, the command waits until the operation is done; Ctrl-C stops the waiting, not the operation. It prints the operation, and exits with status 1 when the operation failed, or isn't done when `--timeout` passes."
     )]
     WaitOperation(WaitOperationArgs),
+    #[command(
+        name = "get-credentials",
+        about = "Writes a kubeconfig entry that reaches a cluster, signing in through `origin`",
+        long_about = "Writes a kubeconfig entry that reaches a cluster, signing in through `origin`\n\nReads the cluster, whose endpoint and certificate authority it has once it has been `RUNNING`, and merges a cluster, a user and a context named `origin_{project}_{region}_{cluster}` into the kubeconfig: `--kubeconfig`, else the first file of `KUBECONFIG`, else `~/.kube/config`. Every other entry is kept, and running it again replaces the three. The context becomes the current one unless `--no-set-current` is given. The file holds no token: `kubectl` runs `origin kubernetes get-token` whenever it needs one."
+    )]
+    GetCredentials(crate::sdk::cluster_access::get_credentials::GetCredentialsArgs),
+    #[command(
+        name = "get-token",
+        about = "For kubectl: prints a token for a cluster as an `ExecCredential`",
+        long_about = "For kubectl: prints a token for a cluster as an `ExecCredential`\n\n`kubectl` runs it from the kubeconfig `get-credentials` writes. It exchanges the access token of your credentials at the security token service for one the cluster's API server takes, and prints it as a `client.authentication.k8s.io/v1` `ExecCredential`, in every output format. The token expires within the hour, and never after your own token. It never prompts, and keeps the token nowhere. It takes `roles/kubernetes.admin`, `developer` or `viewer`, or `roles/owner`, on the cluster or its project."
+    )]
+    GetToken(crate::sdk::cluster_access::get_token::GetTokenArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -126,6 +138,12 @@ pub async fn run(
         Commands::DeleteNodePool(args) => delete_node_pool(ctx, args).await,
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
+        Commands::GetCredentials(args) => {
+            crate::sdk::cluster_access::get_credentials::run(ctx, args).await
+        }
+        Commands::GetToken(args) => {
+            crate::sdk::cluster_access::get_token::run(ctx, args).await
+        }
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.

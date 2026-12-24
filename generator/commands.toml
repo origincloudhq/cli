@@ -154,6 +154,30 @@ Writes the far end's configuration of a VPN connection, for the device at your s
 Reads the connection, its floating IP, its customer gateway and the VPC range its VPN gateway serves, and prints what the device is set up with, in every output format. `--device generic-ipsec` is the parameters of the IKEv2 tunnel of an `IPSEC` connection, with the algorithms of its `ipsec_profile`; `--device wireguard` is a `wg-quick` file of a `WIREGUARD` connection, with the gateway's public key, the connection's `wireguardEndpoint`, the VPC's range as `AllowedIPs`, and, when the customer gateway has a `wireguardPort`, the `ListenPort`. A device that isn't the connection's type is refused. The preshared key, which the API shows once, when the connection is created or its key rotated, is the placeholder `<PRESHARED_KEY>`, and the WireGuard private key of your device, which the platform never has, is `<WIREGUARD_PRIVATE_KEY>`: replace them."""
 why = "The configuration is made of the connection, its floating IP, its customer gateway and its VPC, which four methods answer; no method renders it."
 
+[[extra_command]]
+service = "kubernetes"
+name = "get-credentials"
+variant = "GetCredentials"
+args = "crate::sdk::cluster_access::get_credentials::GetCredentialsArgs"
+handler = "crate::sdk::cluster_access::get_credentials::run"
+help = """
+Writes a kubeconfig entry that reaches a cluster, signing in through `origin`
+
+Reads the cluster, whose endpoint and certificate authority it has once it has been `RUNNING`, and merges a cluster, a user and a context named `origin_{project}_{region}_{cluster}` into the kubeconfig: `--kubeconfig`, else the first file of `KUBECONFIG`, else `~/.kube/config`. Every other entry is kept, and running it again replaces the three. The context becomes the current one unless `--no-set-current` is given. The file holds no token: `kubectl` runs `origin kubernetes get-token` whenever it needs one."""
+why = "A cluster hands out no kubeconfig to sign in with; the file is written from the cluster's endpoint and certificate authority."
+
+[[extra_command]]
+service = "kubernetes"
+name = "get-token"
+variant = "GetToken"
+args = "crate::sdk::cluster_access::get_token::GetTokenArgs"
+handler = "crate::sdk::cluster_access::get_token::run"
+help = """
+For kubectl: prints a token for a cluster as an `ExecCredential`
+
+`kubectl` runs it from the kubeconfig `get-credentials` writes. It exchanges the access token of your credentials at the security token service for one the cluster's API server takes, and prints it as a `client.authentication.k8s.io/v1` `ExecCredential`, in every output format. The token expires within the hour, and never after your own token. It never prompts, and keeps the token nowhere. It takes `roles/kubernetes.admin`, `developer` or `viewer`, or `roles/owner`, on the cluster or its project."""
+why = "The token exchange is the security token service's OAuth endpoint, which isn't part of the API definitions."
+
 # A reference field that also takes the names of another resource type than
 # the one its definition declares: a `google.api.resource_reference` names
 # one type only. Its flag (or key) then takes a full name of either type,
