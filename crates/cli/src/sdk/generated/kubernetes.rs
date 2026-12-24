@@ -401,6 +401,8 @@ pub struct UpdateClusterArgs {
     /// cluster has already changes nothing.
     ///
     /// Left as it is when not given.
+    ///
+    /// The control plane can't go back to the earlier version. Setting it needs `--yes`.
     #[arg(long = "kubernetes-version")]
     pub kubernetes_version: Option<String>,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -431,6 +433,8 @@ pub struct UpdateClusterArgs {
     /// request left it instead of changing it again. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn update_cluster(
     ctx: &Context<'_>,
@@ -479,12 +483,56 @@ async fn update_cluster(
             paths,
         }),
     };
-    let client = ctx.client()?;
-    let response = call_update_cluster(&client, request).await.map_err(api_error)?;
+    let mut one_way: Vec<(&str, String, &str)> = Vec::new();
+    if let Some(value) = &args.kubernetes_version {
+        one_way
+            .push((
+                "upgrade",
+                format!("--kubernetes-version {value}"),
+                "The control plane can't go back to the earlier version.",
+            ));
+    }
+    let response = if one_way.is_empty() {
+        let client = ctx.client()?;
+        call_update_cluster(&client, request).await
+    } else {
+        let changes: Vec<&str> = one_way.iter().map(|o| o.1.as_str()).collect();
+        let consequences: Vec<&str> = one_way.iter().map(|o| o.2).collect();
+        let confirmed = confirm::require(
+            args.confirmation,
+            confirm::Destructive {
+                verb: one_way[0].0,
+                what: "cluster",
+                target: &format!("{} ({})", name, changes.join(", ")),
+                consequence: &consequences.join(" "),
+            },
+        )?;
+        let client = ctx.confirmed_client(confirmed)?;
+        call_update_cluster_confirmed(&client, request).await
+    }
+        .map_err(api_error)?;
     json(&response, "origincloud.kubernetes.v1beta1.Cluster")
 }
 async fn call_update_cluster(
     client: &ReadClient,
+    request: ::origincloud_kubernetes::v1beta1::UpdateClusterRequest,
+) -> ::core::result::Result<
+    ::origincloud_kubernetes::v1beta1::Cluster,
+    ::origincloud_core::Error,
+> {
+    if names_any(request.update_mask.as_ref(), &["kubernetes_version"]) {
+        return Err(
+            ::origincloud_core::Error::InvalidRequest(
+                "this change can't be undone: it needs --yes".to_owned(),
+            ),
+        );
+    }
+    ::origincloud_kubernetes::v1beta1::ClusterClient::new(client.sdk())
+        .update_cluster(request)
+        .await
+}
+async fn call_update_cluster_confirmed(
+    client: &ConfirmedClient,
     request: ::origincloud_kubernetes::v1beta1::UpdateClusterRequest,
 ) -> ::core::result::Result<
     ::origincloud_kubernetes::v1beta1::Cluster,
@@ -1134,6 +1182,8 @@ pub struct UpdateNodePoolArgs {
     /// they are upgraded to.
     ///
     /// Left as it is when not given.
+    ///
+    /// The nodes are replaced and can't go back to the earlier version. Setting it needs `--yes`.
     #[arg(long = "kubernetes-version")]
     pub kubernetes_version: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
@@ -1143,6 +1193,8 @@ pub struct UpdateNodePoolArgs {
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
     #[arg(long = "no-wait")]
     pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
 }
 async fn update_node_pool(
     ctx: &Context<'_>,
@@ -1209,8 +1261,34 @@ async fn update_node_pool(
             paths,
         }),
     };
-    let client = ctx.client()?;
-    let response = call_update_node_pool(&client, request).await.map_err(api_error)?;
+    let mut one_way: Vec<(&str, String, &str)> = Vec::new();
+    if let Some(value) = &args.kubernetes_version {
+        one_way
+            .push((
+                "upgrade",
+                format!("--kubernetes-version {value}"),
+                "The nodes are replaced and can't go back to the earlier version.",
+            ));
+    }
+    let response = if one_way.is_empty() {
+        let client = ctx.client()?;
+        call_update_node_pool(&client, request).await
+    } else {
+        let changes: Vec<&str> = one_way.iter().map(|o| o.1.as_str()).collect();
+        let consequences: Vec<&str> = one_way.iter().map(|o| o.2).collect();
+        let confirmed = confirm::require(
+            args.confirmation,
+            confirm::Destructive {
+                verb: one_way[0].0,
+                what: "node pool",
+                target: &format!("{} ({})", name, changes.join(", ")),
+                consequence: &consequences.join(" "),
+            },
+        )?;
+        let client = ctx.confirmed_client(confirmed)?;
+        call_update_node_pool_confirmed(&client, request).await
+    }
+        .map_err(api_error)?;
     let mut operation = response;
     if args.no_wait {
         return json(operation.raw(), OPERATION);
@@ -1220,6 +1298,24 @@ async fn update_node_pool(
 }
 async fn call_update_node_pool(
     client: &ReadClient,
+    request: ::origincloud_kubernetes::v1beta1::UpdateNodePoolRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_kubernetes::v1beta1::NodePool>,
+    ::origincloud_core::Error,
+> {
+    if names_any(request.update_mask.as_ref(), &["kubernetes_version"]) {
+        return Err(
+            ::origincloud_core::Error::InvalidRequest(
+                "this change can't be undone: it needs --yes".to_owned(),
+            ),
+        );
+    }
+    ::origincloud_kubernetes::v1beta1::NodePoolClient::new(client.sdk())
+        .update_node_pool(request)
+        .await
+}
+async fn call_update_node_pool_confirmed(
+    client: &ConfirmedClient,
     request: ::origincloud_kubernetes::v1beta1::UpdateNodePoolRequest,
 ) -> ::core::result::Result<
     ::origincloud_core::Operation<::origincloud_kubernetes::v1beta1::NodePool>,

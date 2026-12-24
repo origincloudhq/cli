@@ -34,7 +34,7 @@ fake-server = { git = "https://github.com/origincloudhq/sdk-rust", rev = "28da88
 # commit as the lines above: the CLI hands them the SDK's `Client`, so both
 # must be the same crate. scripts/update.sh moves the three together, and
 # scripts/generate.sh --check fails when they differ.
-origincloud-mcp = { git = "https://github.com/origincloudhq/mcp", rev = "f336be67b3beaba4789536635e30c160476df628" }
+origincloud-mcp = { git = "https://github.com/origincloudhq/mcp", rev = "1321950312a35f93242cab4f8a58c24b03b78975" }
 
 anyhow = "1"
 base64 = "0.22"

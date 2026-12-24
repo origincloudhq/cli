@@ -11,10 +11,10 @@ description: >-
   role bindings, projects or billing data through an SDK.
 license: Apache-2.0
 metadata:
-  api-revision: "e4a27c95beafd6247bb811ead1931f121a882b1b"
-  sdk-go-version: "0.132.0"
-  sdk-rust-version: "0.141.0"
-  sdk-typescript-version: "0.135.0"
+  api-revision: "22ac96a716b11afd48dda8fc0f7a43babbfff8bb"
+  sdk-go-version: "0.138.0"
+  sdk-rust-version: "0.147.0"
+  sdk-typescript-version: "0.141.0"
 ---
 # Origin Cloud with the SDKs
 
