@@ -96,7 +96,17 @@ fn check_reachable(name: &str, cluster: &Cluster) -> anyhow::Result<()> {
         cluster.endpoint.is_empty(),
         cluster.certificate_authority.is_empty(),
     ) {
-        (false, false) => return Ok(()),
+        (false, false) => {
+            if !cluster.endpoint.starts_with("https://") {
+                bail!(
+                    "{} can't be signed in to: its endpoint {:?} isn't an https:// URL, and the \
+                     token would travel unencrypted",
+                    full_name(name),
+                    cluster.endpoint
+                );
+            }
+            return Ok(());
+        }
         (true, false) => "no endpoint",
         (false, true) => "no certificate authority",
         (true, true) => "no endpoint and no certificate authority",

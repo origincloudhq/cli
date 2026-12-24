@@ -123,7 +123,7 @@ impl<'a> Context<'a> {
         });
         match endpoint {
             Some((variable, endpoint)) => {
-                let endpoint = check_endpoint(&endpoint).with_context(|| variable.to_owned())?;
+                let endpoint = check_endpoint_as(variable, &endpoint)?;
                 eprintln!(
                     "Looking up the zones at {endpoint}, from {variable}, instead of the location \
                      service's own host."
@@ -267,10 +267,16 @@ fn service_context<'a>(profile: &'a ClientProfile, service: &str) -> anyhow::Res
 /// `endpoint`, if it is an `https://` URL, or an `http://` one to this
 /// machine.
 pub(crate) fn check_endpoint(endpoint: &str) -> anyhow::Result<String> {
+    check_endpoint_as("--endpoint", endpoint)
+}
+
+/// [`check_endpoint`], naming `what` (a flag or an environment variable) in
+/// its errors.
+pub(crate) fn check_endpoint_as(what: &str, endpoint: &str) -> anyhow::Result<String> {
     let url = url::Url::parse(endpoint)
         .ok()
         .filter(|u| u.has_host())
-        .ok_or_else(|| anyhow!("--endpoint {endpoint:?} isn't an absolute URL"))?;
+        .ok_or_else(|| anyhow!("{what} {endpoint:?} isn't an absolute URL"))?;
     let loopback = match url.host() {
         Some(url::Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
         Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip).is_loopback(),
@@ -281,9 +287,9 @@ pub(crate) fn check_endpoint(endpoint: &str) -> anyhow::Result<String> {
         "https" => Ok(endpoint.to_owned()),
         "http" if loopback => Ok(endpoint.to_owned()),
         "http" => bail!(
-            "--endpoint {endpoint}: http:// is only for this machine (localhost, 127.0.0.1, [::1]); use https://"
+            "{what} {endpoint}: http:// is only for this machine (localhost, 127.0.0.1, [::1]); use https://"
         ),
-        other => bail!("--endpoint {endpoint}: {other}:// isn't supported; use https://"),
+        other => bail!("{what} {endpoint}: {other}:// isn't supported; use https://"),
     }
 }
 

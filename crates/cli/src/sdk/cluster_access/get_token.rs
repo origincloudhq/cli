@@ -3,14 +3,14 @@
 //! `ExecCredential` and nothing else, in every `--output` format; the token
 //! is kept nowhere.
 
-use anyhow::{anyhow, Context as _};
+use anyhow::anyhow;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Value};
 
 use super::{exchange, full_name, CLUSTER, SERVICE};
 use crate::output::{SerializableOutput, SerializationError};
 use crate::sdk::credentials;
-use crate::sdk::runtime::{api_error, check_endpoint, full_reference, Context};
+use crate::sdk::runtime::{api_error, check_endpoint_as, full_reference, Context};
 
 /// Where the security token service is, when not at its own host.
 const ENV_STS_ENDPOINT: &str = "ORIGINCLOUD_STS_ENDPOINT";
@@ -39,7 +39,7 @@ pub async fn run(
         .ok()
         .filter(|v| !v.is_empty())
     {
-        Some(endpoint) => check_endpoint(&endpoint).context(ENV_STS_ENDPOINT)?,
+        Some(endpoint) => check_endpoint_as(ENV_STS_ENDPOINT, &endpoint)?,
         None => origincloud_core::credentials::STS_ENDPOINT.to_owned(),
     };
     let subject = credentials::credentials()

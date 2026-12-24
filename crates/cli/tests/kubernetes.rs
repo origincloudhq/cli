@@ -138,6 +138,21 @@ async fn get_credentials_refuses_a_cluster_without_an_endpoint_or_a_ca() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn get_credentials_refuses_an_endpoint_that_isnt_https() {
+    let server = cluster("RUNNING", "http://k8s.example:6443", "PEM\n").await;
+    let output = server
+        .run("kubernetes", &["get-credentials", FULL_NAME])
+        .await;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stdout(&output).contains("http://k8s.example:6443"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!server.home.path().join(".kube").exists());
+}
+
 /// `get-token` against an STS answering with `answer`, in the `table` format
 /// a person's profile has by default.
 async fn get_token(
@@ -304,4 +319,41 @@ async fn get_token_errors_stay_off_standard_output_in_json_and_never_prompt() {
         assert_eq!(stdout(&output), "");
         assert!(!stderr(&output).is_empty());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bad_sts_endpoint_names_the_variable_not_the_flag() {
+    let server = running().await;
+    let output = server
+        .run_with(
+            "kubernetes",
+            &["get-token", "--cluster", FULL_NAME],
+            &[("ORIGINCLOUD_STS_ENDPOINT", "http://sts.example")],
+        )
+        .await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    let error = stderr(&output)
+        .lines()
+        .find(|line| line.starts_with("origin:"))
+        .unwrap_or_default()
+        .to_owned();
+    assert!(error.contains("ORIGINCLOUD_STS_ENDPOINT"), "{error}");
+    assert!(!error.contains("--endpoint"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redirect_from_the_sts_is_not_followed() {
+    let other = recording(|_| granted()).await;
+    let target = format!("{}/v1/token", other.server.url());
+    let (server, output) = get_token(move |_| {
+        Response::json("{}".to_owned())
+            .with_status(307)
+            .with_header("location", &target)
+    })
+    .await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    assert_eq!(server.requests().len(), 1);
+    assert!(other.requests().is_empty());
 }
