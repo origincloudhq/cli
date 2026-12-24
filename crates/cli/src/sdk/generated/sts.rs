@@ -48,7 +48,8 @@ pub struct AssumeServiceAccountArgs {
     #[arg(long = "oidc-token-file", value_name = "PATH")]
     pub oidc_token_file: String,
     /// The full name of the service account to assume,
-    /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`. Only
+    /// `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`
+    /// or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`. Only
     /// its federated credentials are considered. Without it, any service
     /// account's credential that trusts the token is.
     ///
