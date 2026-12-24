@@ -5,7 +5,9 @@
 //! what the generated commands share, and the clients of `origin mcp
 //! serve`, `nested.rs` what the flags of nested messages and JSON values add
 //! to it, `config_block.rs` the flags of a configuration block; `credentials.rs` hands the SDK the CLI's login session, and
-//! `consistency.rs` keeps its consistency token between invocations.
+//! `consistency.rs` keeps its consistency token between invocations, and
+//! `sts.rs` asks the security token service for what the API definitions
+//! have no method for.
 
 mod cluster_access;
 mod config_block;
@@ -13,6 +15,7 @@ mod consistency;
 pub(crate) mod credentials;
 mod nested;
 mod runtime;
+pub(crate) mod sts;
 mod vpn_config;
 
 pub(crate) use runtime::{check_endpoint, full_reference, read_value_file};

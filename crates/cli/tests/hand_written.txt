@@ -120,6 +120,7 @@ network update-security-group-rules
 network update-subnet-acl
 network update-subnet-auto-assign-public-ip
 s3 cp
+s3 credentials
 s3 ls
 s3 rm
 skill install

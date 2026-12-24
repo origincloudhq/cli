@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use super::api;
 use super::client::Client;
 use super::commands::{S3Cli, S3Commands};
+use super::credentials as temporary_credentials;
 use super::location::{file_name, Location, S3Url};
 use super::transfer::{self, Source};
 use crate::config::ClientProfile;
@@ -40,6 +41,7 @@ pub(crate) async fn run_s3_command(profile: &ClientProfile, cli: S3Cli) -> Outpu
             recursive,
             confirmation,
         } => remove(&endpoint, &url, recursive, confirmation).await,
+        S3Commands::Credentials => temporary_credentials::run().await,
     }
 }
 

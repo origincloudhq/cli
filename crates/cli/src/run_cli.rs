@@ -77,18 +77,12 @@ pub async fn run() -> ! {
         )),
         Some(Commands::Skill(cmd)) => printing.exit_with(handler::skill::run_skill_command(cmd)),
         Some(Commands::S3(cmd)) => {
-            printing.exit_with(handler::s3::run_s3_command(&profile, cmd).await)
+            let plugin = cmd.is_exec_plugin();
+            printing.exit_as(plugin, handler::s3::run_s3_command(&profile, cmd).await)
         }
         Some(Commands::Services(cmd)) => {
             let plugin = crate::sdk::is_exec_plugin(&cmd);
-            match crate::sdk::run(&profile, cmd).await {
-                // Nothing but the credential goes to standard output.
-                Err(err) if plugin => {
-                    eprintln!("origin: {err:#}");
-                    exit(1);
-                }
-                result => printing.exit_with(result),
-            }
+            printing.exit_as(plugin, crate::sdk::run(&profile, cmd).await)
         }
         Some(Commands::Config(cmd)) => printing.exit_with(
             handler::config::run_config_command(&profile, cli.config.as_deref(), cmd).await,
@@ -126,6 +120,19 @@ struct Printing<'a> {
 }
 
 impl Printing<'_> {
+    /// [`Self::exit_with`], but for a command another program runs for a
+    /// credential (`plugin`): nothing but the credential goes to its
+    /// standard output, so an error goes to standard error.
+    fn exit_as(&self, plugin: bool, result: anyhow::Result<Box<dyn SerializableOutput>>) -> ! {
+        match result {
+            Err(err) if plugin => {
+                eprintln!("origin: {err:#}");
+                exit(1);
+            }
+            result => self.exit_with(result),
+        }
+    }
+
     fn exit_with(&self, result: anyhow::Result<Box<dyn SerializableOutput>>) -> ! {
         let output = match result {
             Ok(output) => output,
