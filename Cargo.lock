@@ -1897,7 +1897,7 @@ dependencies = [
 [[package]]
 name = "origincloud-mcp"
 version = "0.1.0"
-source = "git+https://github.com/origincloudhq/mcp?rev=f0ed9abe230e0e4724296784f2a74113a5b30122#f0ed9abe230e0e4724296784f2a74113a5b30122"
+source = "git+https://github.com/origincloudhq/mcp?rev=f336be67b3beaba4789536635e30c160476df628#f336be67b3beaba4789536635e30c160476df628"
 dependencies = [
  "base64 0.22.1",
  "origincloud-billing",
@@ -3159,7 +3159,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
