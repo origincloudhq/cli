@@ -112,6 +112,49 @@ fn read_only_and_toolsets_narrow_it() {
 }
 
 #[test]
+fn it_serves_the_kubernetes_toolset() {
+    let listed = tools(&session(&["--toolsets", "kubernetes"]));
+    for tool in [
+        "kubernetes_list_clusters",
+        "kubernetes_get_cluster",
+        "kubernetes_create_cluster",
+        "kubernetes_update_cluster",
+        "kubernetes_delete_cluster",
+        "kubernetes_list_node_pools",
+        "kubernetes_get_node_pool",
+        "kubernetes_create_node_pool",
+        "kubernetes_update_node_pool",
+        "kubernetes_delete_node_pool",
+        "kubernetes_get_operation",
+        "kubernetes_wait_operation",
+    ] {
+        assert!(listed.iter().any(|t| t == tool), "{tool} in {listed:?}");
+    }
+    assert!(
+        listed
+            .iter()
+            .all(|t| t == "current_context" || t.starts_with("kubernetes_")),
+        "{listed:?}"
+    );
+
+    let home = tempfile::tempdir().unwrap();
+    let answers = exchange(
+        &["--toolsets", "kubernetes"],
+        home.path(),
+        &[],
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "current_context", "arguments": {},
+        }}),
+    );
+    let called = answers.iter().find(|a| a["id"] == 2).unwrap();
+    assert_eq!(
+        called["result"]["structuredContent"]["toolsets"],
+        json!(["kubernetes"]),
+        "{called}"
+    );
+}
+
+#[test]
 fn an_unknown_toolset_is_refused() {
     let output = Command::new(env!("CARGO_BIN_EXE_origin"))
         .args(["mcp", "serve", "--toolsets", "no-such-service"])
