@@ -1803,3 +1803,151 @@ async fn an_update_replaces_a_role_binding_s_resources() {
         "{emptied}"
     );
 }
+
+const REGIONAL: &str = "projects/p/regions/eu-central1/operations/op-1";
+const REGIONAL_DONE: &str =
+    r#"{"name":"projects/p/regions/eu-central1/operations/op-1","done":true}"#;
+
+/// A regional service's operation is waited on by its full or relative
+/// name, or its id with `--project` and `--region`, the region of the
+/// default zone when none is given.
+#[tokio::test(flavor = "multi_thread")]
+async fn kubernetes_waits_on_a_regional_operation() {
+    let server = recording(|_: &Received| Response::json(REGIONAL_DONE)).await;
+    let full = format!("//kubernetes.origincloudapis.eu/{REGIONAL}");
+    for args in [
+        &["--operation", full.as_str()][..],
+        &["--operation", REGIONAL],
+        &[
+            "--project",
+            "p",
+            "--region",
+            "eu-central1",
+            "--operation",
+            "op-1",
+        ],
+    ] {
+        let args = [&["wait-operation"], args].concat();
+        let printed = success(&server.run("kubernetes", &args).await);
+        assert_eq!(printed, json(REGIONAL_DONE), "{args:?}");
+    }
+    let printed = success(
+        &server
+            .run_with(
+                "kubernetes",
+                &["get-operation", "--operation", "op-1"],
+                &[
+                    ("ORIGINCLOUD_PROJECT", "p"),
+                    ("ORIGINCLOUD_ZONE", "eu-central1-az1"),
+                ],
+            )
+            .await,
+    );
+    assert_eq!(printed, json(REGIONAL_DONE));
+
+    let paths: Vec<String> = server.requests().iter().map(|r| r.path.clone()).collect();
+    let get = format!("/v1beta1/{REGIONAL}");
+    let wait = format!("{get}:wait");
+    assert_eq!(paths, [wait.clone(), wait.clone(), wait, get]);
+}
+
+/// A service with zonal and regional resources completes an operation's id
+/// with whichever of `--zone` and `--region` is given, and no default picks
+/// one; a whole name of either form says where it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn network_operations_are_zonal_or_regional() {
+    let server = recording(|_: &Received| Response::json(DONE)).await;
+    for args in [
+        &["--zone", "z", "--operation", "op-1"][..],
+        &["--region", "r", "--operation", "op-1"],
+        &["--operation", OPERATION],
+        &["--operation", "projects/p/regions/r/operations/op-1"],
+    ] {
+        let args = [&["get-operation"], args].concat();
+        success(
+            &server
+                .run_with("network", &args, &[("ORIGINCLOUD_PROJECT", "p")])
+                .await,
+        );
+    }
+    let paths: Vec<String> = server.requests().iter().map(|r| r.path.clone()).collect();
+    let zonal = "/v1beta1/projects/p/zones/z/operations/op-1";
+    let regional = "/v1beta1/projects/p/regions/r/operations/op-1";
+    assert_eq!(paths, [zonal, regional, zonal, regional]);
+
+    let defaults = [
+        ("ORIGINCLOUD_PROJECT", "p"),
+        ("ORIGINCLOUD_ZONE", "eu-central1-az1"),
+    ];
+    let description = failure(
+        &server
+            .run_with(
+                "network",
+                &["get-operation", "--operation", "op-1"],
+                &defaults,
+            )
+            .await,
+    );
+    assert!(
+        description.contains("--zone or --region is required"),
+        "{description}"
+    );
+    let description = failure(
+        &server
+            .run(
+                "network",
+                &["get-operation", "--region", "r", "--operation", OPERATION],
+            )
+            .await,
+    );
+    assert!(
+        description.contains("two different parents"),
+        "{description}"
+    );
+    assert_eq!(server.requests().len(), 4);
+}
+
+/// `create-cluster` waits on its regional operation until it is done.
+#[tokio::test(flavor = "multi_thread")]
+async fn create_cluster_waits_on_its_regional_operation() {
+    const RUNNING: &str = r#"{"name":"projects/p/regions/eu-central1/operations/op-1"}"#;
+    const CREATED: &str = r#"{"name":"projects/p/regions/eu-central1/operations/op-1","done":true,
+        "response":{"@type":"type.googleapis.com/origincloud.kubernetes.v1beta1.Cluster",
+        "name":"projects/p/regions/eu-central1/clusters/c-1"}}"#;
+    let server = recording(|request: &Received| {
+        Response::json(if request.path.ends_with(":wait") {
+            CREATED
+        } else {
+            RUNNING
+        })
+    })
+    .await;
+    let printed = success(
+        &server
+            .run(
+                "kubernetes",
+                &[
+                    "create-cluster",
+                    "--project",
+                    "p",
+                    "--region",
+                    "eu-central1",
+                    "--kubernetes-version",
+                    "1.31",
+                ],
+            )
+            .await,
+    );
+    assert_eq!(
+        printed["name"],
+        "projects/p/regions/eu-central1/clusters/c-1"
+    );
+    let paths: Vec<String> = server.requests().iter().map(|r| r.path.clone()).collect();
+    assert_eq!(
+        paths,
+        [
+            "/v1beta1/projects/p/regions/eu-central1/clusters".to_owned(),
+            format!("/v1beta1/{REGIONAL}:wait"),
+        ]
+    );
+}

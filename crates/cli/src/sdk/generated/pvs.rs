@@ -1396,7 +1396,7 @@ pub struct GetOperationArgs {
     pub zone: Option<String>,
     /// The operation.
     ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}`.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}` or `//pvs.origincloudapis.eu/projects/{project}/regions/{region}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}` or `projects/{project}/regions/{region}/operations/{operation}`.
     #[arg(long = "operation", value_name = "OPERATION")]
     pub operation: String,
 }
@@ -1409,14 +1409,20 @@ async fn get_operation(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/zones/{zone}/operations/{operation}",
+                "projects/{project}/regions/{region}/operations/{operation}",
+            ],
             &["pvs"],
             "operation",
             Some(args.operation.as_str()),
         )?;
     let name = names
         .target(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/zones/{zone}/operations/{operation}",
+                "projects/{project}/regions/{region}/operations/{operation}",
+            ],
             &["pvs"],
             "operation",
             args.operation.as_str(),
@@ -1452,7 +1458,7 @@ pub struct WaitOperationArgs {
     pub zone: Option<String>,
     /// The operation.
     ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}`.
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//pvs.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}` or `//pvs.origincloudapis.eu/projects/{project}/regions/{region}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}` or `projects/{project}/regions/{region}/operations/{operation}`.
     #[arg(long = "operation", value_name = "OPERATION")]
     pub operation: String,
     /// How long to wait for the operation, such as `30s` or `5m`. Without it, the command waits as long as the operation takes. When it passes first, the command prints the operation as it is and exits with status 1.
@@ -1468,14 +1474,20 @@ async fn wait_operation(
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/zones/{zone}/operations/{operation}",
+                "projects/{project}/regions/{region}/operations/{operation}",
+            ],
             &["pvs"],
             "operation",
             Some(args.operation.as_str()),
         )?;
     let name = names
         .target(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/zones/{zone}/operations/{operation}",
+                "projects/{project}/regions/{region}/operations/{operation}",
+            ],
             &["pvs"],
             "operation",
             args.operation.as_str(),
