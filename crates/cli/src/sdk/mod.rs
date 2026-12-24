@@ -7,6 +7,7 @@
 //! to it, `config_block.rs` the flags of a configuration block; `credentials.rs` hands the SDK the CLI's login session, and
 //! `consistency.rs` keeps its consistency token between invocations.
 
+mod cluster_access;
 mod config_block;
 mod consistency;
 pub(crate) mod credentials;
@@ -24,3 +25,13 @@ mod generated {
 
 pub(crate) use generated::{run, ServiceCommands};
 pub(crate) use runtime::{mcp_client, session_client};
+
+/// Whether `command` is run by a program that reads standard output, such as
+/// `kubectl`: its errors go to standard error, whatever the output format.
+pub(crate) fn is_exec_plugin(command: &ServiceCommands) -> bool {
+    matches!(
+        command,
+        ServiceCommands::Kubernetes(cli)
+            if matches!(cli.command, generated::kubernetes::Commands::GetToken(_))
+    )
+}

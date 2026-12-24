@@ -79,6 +79,19 @@ impl<'a> Context<'a> {
         })
     }
 
+    /// [`ClientProfile::identity_flags`] of this invocation, as text a
+    /// file can hold.
+    pub fn invocation_flags(&self) -> anyhow::Result<Vec<String>> {
+        self.profile
+            .identity_flags()?
+            .into_iter()
+            .map(|flag| {
+                flag.into_string()
+                    .map_err(|_| anyhow!("the path of --config isn't UTF-8"))
+            })
+            .collect()
+    }
+
     /// The client of a command that changes nothing irreversibly.
     pub fn client(&self) -> anyhow::Result<ReadClient> {
         Ok(ReadClient(self.build(self.endpoint.as_deref())?))

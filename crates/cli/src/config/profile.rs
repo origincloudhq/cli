@@ -5,6 +5,7 @@ use crate::identity::region_of_zone;
 use crate::output::{SerializableOutput, SerializationError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -74,6 +75,9 @@ pub(crate) struct ClientProfile {
     /// save writes back to it rather than to the default location.
     #[serde(skip)]
     source: Option<PathBuf>,
+    /// The service account `--impersonate-service-account` named.
+    #[serde(skip)]
+    impersonate_flag: Option<String>,
 }
 
 /// Where the region in effect comes from.
@@ -134,6 +138,7 @@ impl ClientProfile {
             credentials_file: try_env(ENV_CREDENTIALS_FILE).ok(),
             impersonate_service_account: try_env(ENV_IMPERSONATE_SERVICE_ACCOUNT).ok(),
             source: None,
+            impersonate_flag: None,
         }
     }
 
@@ -157,6 +162,30 @@ impl ClientProfile {
         let mut profile = read_file_opt::<Self>(&path).unwrap_or_default();
         profile.source = config_file.map(Path::to_path_buf);
         profile
+    }
+
+    /// Takes `--impersonate-service-account`, which comes before the
+    /// variable and the file.
+    pub fn impersonate_by_flag(&mut self, service_account: String) {
+        self.impersonate_flag = Some(service_account.clone());
+        self.impersonate_service_account = Some(service_account);
+    }
+
+    /// The global flags that chose who `origin` acts as, `--config` with its
+    /// file's absolute path and `--impersonate-service-account`, as they were
+    /// given: what a command line written now needs to act as the same later.
+    pub fn identity_flags(&self) -> std::io::Result<Vec<OsString>> {
+        let mut flags = Vec::new();
+        if let Some(config) = &self.source {
+            flags.extend(["--config".into(), std::path::absolute(config)?.into()]);
+        }
+        if let Some(service_account) = &self.impersonate_flag {
+            flags.extend([
+                "--impersonate-service-account".into(),
+                service_account.into(),
+            ]);
+        }
+        Ok(flags)
     }
 
     /// The region the generated commands work in, resolved as the AWS

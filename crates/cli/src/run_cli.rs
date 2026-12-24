@@ -30,7 +30,7 @@ pub async fn run() -> ! {
         profile.output_format = Some(output);
     }
     if let Some(service_account) = cli.impersonate_service_account.clone() {
-        profile.impersonate_service_account = Some(service_account);
+        profile.impersonate_by_flag(service_account);
     }
     crate::sdk::credentials::configure(&profile);
 
@@ -79,7 +79,17 @@ pub async fn run() -> ! {
         Some(Commands::S3(cmd)) => {
             printing.exit_with(handler::s3::run_s3_command(&profile, cmd).await)
         }
-        Some(Commands::Services(cmd)) => printing.exit_with(crate::sdk::run(&profile, cmd).await),
+        Some(Commands::Services(cmd)) => {
+            let plugin = crate::sdk::is_exec_plugin(&cmd);
+            match crate::sdk::run(&profile, cmd).await {
+                // Nothing but the credential goes to standard output.
+                Err(err) if plugin => {
+                    eprintln!("origin: {err:#}");
+                    exit(1);
+                }
+                result => printing.exit_with(result),
+            }
+        }
         Some(Commands::Config(cmd)) => printing.exit_with(
             handler::config::run_config_command(&profile, cli.config.as_deref(), cmd).await,
         ),
