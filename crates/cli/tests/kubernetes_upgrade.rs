@@ -1,6 +1,6 @@
 //! `origin kubernetes update-cluster --kubernetes-version`: the version is
-//! named in the update mask and sent only when the flag is given, and a
-//! refused upgrade prints the API's message.
+//! needs `--yes`, the version is named in the update mask and sent only when
+//! the flag is given, and a refused upgrade prints the API's message.
 
 mod common;
 
@@ -25,8 +25,8 @@ async fn the_version_is_sent_only_when_given() {
     .await;
 
     for extra in [
-        ["--kubernetes-version", "1.32"],
-        ["--endpoint-allow-list", "203.0.113.0/24"],
+        vec!["--kubernetes-version", "1.32", "--yes"],
+        vec!["--endpoint-allow-list", "203.0.113.0/24"],
     ] {
         let printed = success(&server.run("kubernetes", &update(&extra)).await);
         assert_eq!(printed["state"], "UPDATING", "{extra:?}");
@@ -50,6 +50,20 @@ async fn the_version_is_sent_only_when_given() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_upgrade_without_yes_is_refused_before_any_request() {
+    let server = recording(|_: &Received| Response::json("{}".to_owned())).await;
+
+    let output = server
+        .run("kubernetes", &update(&["--kubernetes-version", "1.32"]))
+        .await;
+
+    let said = failure(&output);
+    assert!(said.contains("can't go back"), "{said}");
+    assert!(said.contains("--yes"), "{said}");
+    assert!(server.requests().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refused_upgrade_prints_the_apis_message() {
     const MESSAGE: &str = "node pool workers runs 1.30, too far behind for 1.32";
     let server = recording(|_: &Received| {
@@ -68,7 +82,10 @@ async fn a_refused_upgrade_prints_the_apis_message() {
     .await;
 
     let output = server
-        .run("kubernetes", &update(&["--kubernetes-version", "1.32"]))
+        .run(
+            "kubernetes",
+            &update(&["--kubernetes-version", "1.32", "--yes"]),
+        )
         .await;
 
     let said = failure(&output);
