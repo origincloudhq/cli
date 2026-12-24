@@ -1333,12 +1333,12 @@ pub struct GetOperationArgs {
     /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
     #[arg(long = "project", value_name = "PROJECT")]
     pub project: Option<String>,
-    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
-    #[arg(long = "zone", value_name = "ZONE")]
-    pub zone: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
     /// The operation.
     ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}`.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/operations/{operation}` or `//kubernetes.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/regions/{region}/operations/{operation}` or `projects/{project}/zones/{zone}/operations/{operation}`.
     #[arg(long = "operation", value_name = "OPERATION")]
     pub operation: String,
 }
@@ -1347,18 +1347,26 @@ async fn get_operation(
     args: GetOperationArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let mut names = ctx
-        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/regions/{region}/operations/{operation}",
+                "projects/{project}/zones/{zone}/operations/{operation}",
+            ],
             &["kubernetes"],
             "operation",
             Some(args.operation.as_str()),
         )?;
     let name = names
         .target(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/regions/{region}/operations/{operation}",
+                "projects/{project}/zones/{zone}/operations/{operation}",
+            ],
             &["kubernetes"],
             "operation",
             args.operation.as_str(),
@@ -1389,12 +1397,12 @@ pub struct WaitOperationArgs {
     /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
     #[arg(long = "project", value_name = "PROJECT")]
     pub project: Option<String>,
-    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
-    #[arg(long = "zone", value_name = "ZONE")]
-    pub zone: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
     /// The operation.
     ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/zones/{zone}/operations/{operation}`.
+    /// Its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/operations/{operation}` or `//kubernetes.origincloudapis.eu/projects/{project}/zones/{zone}/operations/{operation}`, or its relative name, `projects/{project}/regions/{region}/operations/{operation}` or `projects/{project}/zones/{zone}/operations/{operation}`.
     #[arg(long = "operation", value_name = "OPERATION")]
     pub operation: String,
     /// How long to wait for the operation, such as `30s` or `5m`. Without it, the command waits as long as the operation takes. When it passes first, the command prints the operation as it is and exits with status 1.
@@ -1406,18 +1414,26 @@ async fn wait_operation(
     args: WaitOperationArgs,
 ) -> anyhow::Result<Box<dyn SerializableOutput>> {
     let mut names = ctx
-        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
     names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
     names
         .learn(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/regions/{region}/operations/{operation}",
+                "projects/{project}/zones/{zone}/operations/{operation}",
+            ],
             &["kubernetes"],
             "operation",
             Some(args.operation.as_str()),
         )?;
     let name = names
         .target(
-            &["projects/{project}/zones/{zone}/operations/{operation}"],
+            &[
+                "projects/{project}/regions/{region}/operations/{operation}",
+                "projects/{project}/zones/{zone}/operations/{operation}",
+            ],
             &["kubernetes"],
             "operation",
             args.operation.as_str(),

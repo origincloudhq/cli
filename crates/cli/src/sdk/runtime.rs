@@ -697,20 +697,22 @@ impl Names {
         Ok(())
     }
 
-    /// The pattern of `patterns`, which differ in their roots alone, whose
-    /// root is given by its flag or a whole name. No default names one.
+    /// The pattern of `patterns`, which differ in one part alone (their
+    /// root, or their location), whose such part is given by its flag or a
+    /// whole name. No default names one.
     fn alternative<'p>(&self, patterns: &[&'p str]) -> anyhow::Result<&'p str> {
-        let roots: Vec<&str> = patterns
+        let shared = |var: &&str| patterns.iter().all(|p| variables(p).contains(var));
+        let differing: Vec<&str> = patterns
             .iter()
-            .filter_map(|pattern| variables(pattern).first().copied())
+            .filter_map(|pattern| variables(pattern).into_iter().find(|v| !shared(v)))
             .collect();
         patterns
             .iter()
-            .zip(&roots)
+            .zip(&differing)
             .find(|(_, var)| self.given.contains_key(**var) || self.learned.contains_key(**var))
             .map(|(pattern, _)| *pattern)
             .ok_or_else(|| {
-                let flags: Vec<String> = roots.iter().map(|var| flag(var)).collect();
+                let flags: Vec<String> = differing.iter().map(|var| flag(var)).collect();
                 anyhow!(
                     "{} is required: give it, or a whole name which has it",
                     flags.join(" or ")

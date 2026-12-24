@@ -599,7 +599,9 @@ every method of the API, with the API's own descriptions as help:
   it failed. `--timeout` (such as `5m`) bounds the wait: when it passes
   first, `wait-operation` prints the operation as it is and exits with
   status 1. Both take the operation's `name`, as `--no-wait` printed it, or
-  its id with `--project` and `--zone`:
+  its id with `--project` and where the service's operations are: `--zone`
+  for `compute` and `pvs`, `--region` for `kubernetes`, and whichever of the
+  two the operation is in for `network`:
 
   ```sh
   origin pvs create-volume --size-gib 8 --storage-class //pvs.origincloudapis.eu/storageClasses/gp1 --no-wait

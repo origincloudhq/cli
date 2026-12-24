@@ -136,6 +136,8 @@ struct Cx<'a> {
     also: BTreeMap<String, Vec<Resource>>,
     /// Every field name of the package, for the help text.
     fields: BTreeSet<String>,
+    /// [`operation_locations`] of the group's service.
+    locations: BTreeSet<&'static str>,
     /// The command creating each message of the package that one creates,
     /// by the message's full name: `origin compute create-instance`.
     creates: BTreeMap<String, String>,
@@ -161,6 +163,10 @@ struct Resource {
     /// one: a parent of the pattern the id is completed from, like the
     /// command's scope flags (`Build::scoped`).
     target: Option<String>,
+    /// Whether an id completes into whichever of the patterns, which differ
+    /// in their location alone, has its location given: the operations of a
+    /// service with zonal and regional ones ([`operation_locations`]).
+    either_location: bool,
 }
 
 impl Resource {
@@ -311,6 +317,7 @@ pub fn generate(
         resources: resources(pool),
         also: also_names(pool, policy)?,
         fields: fields(package),
+        locations: operation_locations(pool, &services),
         creates,
         views,
     };
@@ -974,6 +981,7 @@ fn resources(pool: &DescriptorPool) -> BTreeMap<String, Resource> {
                 singular,
                 services: vec![service_of_type(&t).to_owned()],
                 target: None,
+                either_location: false,
             },
         );
     }
@@ -1093,43 +1101,98 @@ fn reference(pool: &DescriptorPool, field: &FieldDescriptor) -> Option<(String, 
 fn named_resource(cx: &Cx<'_>, m: &MethodDescriptor, field: &FieldDescriptor) -> Option<Resource> {
     match reference(cx.pool, field) {
         Some(_) => referenced(cx, field),
-        None => http_resource(cx.pool, cx.service, m, field.name()),
+        None => http_resource(cx, m, field.name()),
     }
 }
 
-/// The resource the HTTP binding of `m` implies for its path field
-/// `field`, which declares no resource type: in
+/// A path field's resource as the templates of its HTTP rule have it, the
+/// field declaring no type: a resource of the method's own service. In
 /// `/v1beta1/{name=projects/*/zones/*/operations/*}:wait`, each `*` is
 /// named after the collection before it, in the singular, as
-/// `projects/{project}/zones/{zone}/operations/{operation}`. `None` when
-/// the binding doesn't have that shape.
-/// A path field's resource as its HTTP rule's template has it, the field
-/// declaring no type: a resource of the method's own service, `service`.
-fn http_resource(
-    pool: &DescriptorPool,
-    service: &str,
-    m: &MethodDescriptor,
-    field: &str,
-) -> Option<Resource> {
-    let rule = message_extension(pool, &m.options(), "google.api.http")?;
-    let path = ["get", "put", "post", "delete", "patch"]
+/// `projects/{project}/zones/{zone}/operations/{operation}`. Every binding
+/// gives a pattern a whole name may have; an id completes into the one of a
+/// location the service's operations are in ([`operation_locations`]), or,
+/// when they are in both, of whichever is given. `None` when the rule's
+/// primary binding doesn't have that shape.
+fn http_resource(cx: &Cx<'_>, m: &MethodDescriptor, field: &str) -> Option<Resource> {
+    let rule = message_extension(cx.pool, &m.options(), "google.api.http")?;
+    let mut patterns = vec![binding_pattern(&rule, field)?];
+    if let Some(more) = rule.get_field_by_name("additional_bindings") {
+        for binding in more.as_list().into_iter().flatten() {
+            let Some(pattern) = binding.as_message().and_then(|b| binding_pattern(b, field)) else {
+                continue;
+            };
+            if !patterns.contains(&pattern) {
+                patterns.push(pattern);
+            }
+        }
+    }
+    let in_use =
+        |p: &String| location_of(p).is_some_and(|location| cx.locations.contains(location));
+    // Stable: the order of the bindings decides among equals.
+    patterns.sort_by_key(|p| !in_use(p));
+    let either_location = patterns.iter().filter(|p| in_use(p)).count() > 1;
+    let pattern = patterns.remove(0);
+    let singular = leaf_of(&pattern);
+    Some(Resource {
+        pattern,
+        others: patterns,
+        singular,
+        services: vec![cx.service.to_owned()],
+        target: None,
+        either_location,
+    })
+}
+
+/// The path template of an HTTP binding, whatever its verb.
+fn binding_path(binding: &DynamicMessage) -> Option<String> {
+    ["get", "put", "post", "delete", "patch"]
         .iter()
-        .filter(|verb| rule.has_field_by_name(verb))
-        .find_map(|verb| rule.get_field_by_name(verb)?.as_str().map(str::to_owned))?;
+        .filter(|verb| binding.has_field_by_name(verb))
+        .find_map(|verb| binding.get_field_by_name(verb)?.as_str().map(str::to_owned))
+}
+
+/// The name pattern a binding's template gives the path field `field`.
+fn binding_pattern(binding: &DynamicMessage, field: &str) -> Option<String> {
+    let path = binding_path(binding)?;
     let template = path
         .split_once(&format!("{{{field}="))?
         .1
         .split_once('}')?
         .0;
-    let pattern = pattern_of_template(template)?;
-    let singular = leaf_of(&pattern);
-    Some(Resource {
-        pattern,
-        others: Vec::new(),
-        singular,
-        services: vec![service.to_owned()],
-        target: None,
-    })
+    pattern_of_template(template)
+}
+
+/// The location part of a name pattern or a path template under a project,
+/// `projects/{project}/zones/{zone}/...`: `zone` or `region`.
+fn location_of(pattern: &str) -> Option<&'static str> {
+    match pattern.split('/').nth(2)? {
+        "zones" => Some("zone"),
+        "regions" => Some("region"),
+        _ => None,
+    }
+}
+
+/// Where the operations of `services` are: the locations in the paths of
+/// their methods answering with one, which names its operation there. The
+/// SDK's regional services aren't these: a service with a host per region,
+/// such as pvs, may have zonal resources.
+fn operation_locations(
+    pool: &DescriptorPool,
+    services: &[prost_reflect::ServiceDescriptor],
+) -> BTreeSet<&'static str> {
+    services
+        .iter()
+        .flat_map(|s| s.methods())
+        .filter(|m| operation_result(pool, m).is_some())
+        .filter_map(|m| {
+            let rule = message_extension(pool, &m.options(), "google.api.http")?;
+            let path = binding_path(&rule)?;
+            // `/{version}/projects/...`, or `/{version}/{parent=projects/...}`.
+            let start = path.find("projects/")?;
+            location_of(&path[start..])
+        })
+        .collect()
 }
 
 /// `projects/*/zones/*` as `projects/{project}/zones/{zone}`; `None` for a
@@ -1924,7 +1987,7 @@ impl Build {
     /// and each parent's flag taking a whole name of any of the patterns.
     fn add_alternative_roots(&mut self, patterns: &[&str], roots: &[String], leaf: Option<&str>) {
         for var in variables(patterns[0]).into_iter().skip(1) {
-            if Some(var.as_str()) == leaf {
+            if Some(var.as_str()) == leaf || roots.contains(&var) {
                 continue;
             }
             let end = format!("{{{var}}}");
@@ -2041,11 +2104,14 @@ fn target_doc(comment: &str, resource: &Resource, leaf: &str, roots: Option<&[St
         .map(|v| format!("`--{}`", v.to_kebab_case()))
         .collect();
     if let Some(roots) = roots {
-        let flags = roots
+        let flags: Vec<String> = roots
             .iter()
             .map(|v| format!("`--{}`", v.to_kebab_case()))
             .collect();
-        others[0] = join_forms(flags);
+        // In place of the first pattern's own one of them.
+        if let Some(own) = others.iter_mut().find(|other| flags.contains(other)) {
+            *own = join_forms(flags);
+        }
     }
     let id = if others.is_empty() {
         "Its id".to_owned()
@@ -2772,7 +2838,7 @@ fn command(cx: &Cx<'_>, m: &MethodDescriptor) -> Result<Command, String> {
                 continue;
             }
         } else if name == "name" {
-            if let Some(resource) = http_resource(cx.pool, cx.service, m, &name) {
+            if let Some(resource) = http_resource(cx, m, &name) {
                 // The field's comment describes the name as one string; the
                 // flag takes it by its parts too, which its help says.
                 let leaf = leaf_of(&resource.pattern);
@@ -4171,7 +4237,14 @@ fn leaf_name(
     let fid = ident(leaf);
     let long = leaf.to_kebab_case();
     let patterns = resource.patterns();
-    let roots = alternative_roots(&patterns);
+    let roots = alternative_roots(&patterns).or_else(|| {
+        resource.either_location.then(|| {
+            patterns
+                .iter()
+                .filter_map(|p| location_of(p).map(str::to_owned))
+                .collect()
+        })
+    });
     let compose = match &roots {
         Some(roots) => {
             for pattern in &patterns {
