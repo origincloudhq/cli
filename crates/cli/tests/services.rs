@@ -1641,6 +1641,50 @@ async fn a_projects_service_account_is_reached_as_an_organizations() {
     assert_eq!(server.requests().len(), sent);
 }
 
+/// Every HMAC key command takes a project's service account by its full and
+/// its relative name, and calls the project's path.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hmac_key_commands_take_a_projects_service_account_by_either_name() {
+    const ACCOUNT: &str = "projects/p1/serviceAccounts/sa-1";
+    const FULL: &str = "//iam.origincloudapis.eu/projects/p1/serviceAccounts/sa-1";
+    let server = recording(|_| Response::json("{}")).await;
+    for account in [FULL, ACCOUNT] {
+        let key = format!("{account}/hmacKeys/h");
+        let cases: [(&[&str], &str, &str); 5] = [
+            (
+                &["create-hmac-key", "--service-account", account],
+                "POST",
+                "/hmacKeys",
+            ),
+            (
+                &["list-hmac-keys", "--service-account", account],
+                "GET",
+                "/hmacKeys",
+            ),
+            (&["get-hmac-key", "--hmac-key", &key], "GET", "/hmacKeys/h"),
+            (
+                &["rotate-hmac-key", "--hmac-key", &key],
+                "POST",
+                "/hmacKeys/h:rotate",
+            ),
+            (
+                &["delete-hmac-key", "--hmac-key", &key, "--yes"],
+                "DELETE",
+                "/hmacKeys/h",
+            ),
+        ];
+        for (args, method, rest) in cases {
+            success(&server.run("iam", args).await);
+            let request = server.requests().pop().unwrap();
+            assert_eq!(
+                (request.method.as_str(), request.path),
+                (method, format!("/v1beta1/{ACCOUNT}{rest}")),
+                "{args:?}"
+            );
+        }
+    }
+}
+
 /// A role binding can be limited to a list of resources: `--resource`,
 /// repeated, reaches a create's body as `resources`, in the order given; on
 /// a list it filters by one resource, and `test-iam-permissions` asks about

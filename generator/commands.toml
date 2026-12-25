@@ -93,7 +93,8 @@ is an organization's or a project's, and predefined roles, permissions and \
 your user are the same everywhere. A role binding's member is a full name: a user's \
 `//iam.origincloudapis.eu/users/{user}`, which `origin iam lookup-user` \
 finds from a verified email address, or a service account's \
-`//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`. \
+`//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or \
+`//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`. \
 `origin iam list-role-bindings --organization -` lists the bindings you \
 hold, in every organization."""
 
