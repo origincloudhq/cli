@@ -26,7 +26,7 @@ pub enum Commands {
     #[command(
         name = "query-top-time-series",
         about = "Returns a project's busiest resources of one kind for a metric, each with its time series, and the project's total, such as the 5 instances that used the most CPU time and the CPU time of all its instances",
-        long_about = "Returns a project's busiest resources of one kind for a metric, each with its time series, and the project's total, such as the 5 instances that used the most CPU time and the CPU time of all its instances. The resources are ranked by the metric's increase over the whole window, highest first. The kinds are compute instances, network interfaces and volumes: the metric's kind. Needs `observability.metric.get` on the project; holding it on some of the project's resources isn't enough.\n\nOnly the series that name their resource by its full name are read: the values collected before resources were named that way aren't ranked or summed.\n\nA query is limited in what it costs, as `QueryTimeSeries` is, and counts against the same limits as one query: its points, the window's length divided by `--period`, rounded down, for each ranked series and for the total, `--limit` + 1 series in all, are at most 11,000. Each query answered is billed as one request, however many series it returns; a refused one isn't."
+        long_about = "Returns a project's busiest resources of one kind for a metric, each with its time series, and the project's total, such as the 5 instances that used the most CPU time and the CPU time of all its instances. The resources are ranked by the metric over the whole window, a counter by its increase and a gauge by the statistic asked, highest first. The kinds are compute instances, network interfaces and volumes: the metric's kind. Needs `observability.metric.get` on the project; holding it on some of the project's resources isn't enough.\n\nOnly the series that name their resource by its full name are read: the values collected before resources were named that way aren't ranked or summed.\n\nA query is limited in what it costs, as `QueryTimeSeries` is, and counts against the same limits as one query: its points, the window's length divided by `--period`, rounded down, for each ranked series and for the total, `--limit` + 1 series in all, are at most 11,000. Each query answered is billed as one request, however many series it returns; a refused one isn't."
     )]
     QueryTopTimeSeries(QueryTopTimeSeriesArgs),
     #[command(
@@ -94,11 +94,17 @@ pub struct QueryTimeSeriesArgs {
     /// Repeat for more.
     #[arg(long = "metric", required = true)]
     pub metric: Vec<String>,
-    /// How each point is computed.
+    /// How each point is computed. Every metric asked must be read with it, as
+    /// its descriptor's `statistics` say: `RATE` or `INCREASE` on a gauge, or
+    /// `MEAN`, `MIN` or `MAX` on a counter, is refused with `INVALID_ARGUMENT`,
+    /// naming the metric. So a query asks for counters or for gauges, not both.
     #[arg(
         long = "statistic",
         value_parser = ["RATE",
-        "INCREASE"],
+        "INCREASE",
+        "MEAN",
+        "MIN",
+        "MAX"],
         default_value = "RATE"
     )]
     pub statistic: String,
@@ -151,8 +157,8 @@ pub struct QueryTimeSeriesArgs {
     /// `INVALID_ARGUMENT`. The window has its length divided by the period,
     /// rounded down, periods. The points are this far apart, and each covers
     /// the period that ends at it. A value is collected every 30 seconds, so a
-    /// period under 60 seconds often holds none and has no point. A point is
-    /// the counter's exact change over its period, so a short one loses
+    /// period under 60 seconds often holds none and has no point. A counter's
+    /// point is its exact change over its period, so a short one loses
     /// nothing.
     ///
     /// Such as `30s`, `1m`, `12h` or `7d`. When not given, the window's length divided by 60, but at least `60s`.
@@ -246,8 +252,9 @@ pub struct QueryTopTimeSeriesArgs {
         required = true
     )]
     pub period: ::origincloud_core::protobuf::Duration,
-    /// How each point, and each resource's `windowValue`, is computed.
-    #[arg(long = "statistic", value_parser = ["RATE", "INCREASE"])]
+    /// How each point, and each resource's `windowValue`, is computed. The
+    /// metric must be read with it, as in QueryTimeSeries.
+    #[arg(long = "statistic", value_parser = ["RATE", "INCREASE", "MEAN", "MIN", "MAX"])]
     pub statistic: String,
     /// How many resources to return, 1 to 10; 0 means 5. A value outside 0 to
     /// 10 is refused with `INVALID_ARGUMENT`.
