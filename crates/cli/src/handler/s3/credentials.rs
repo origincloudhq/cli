@@ -55,13 +55,16 @@ pub(super) async fn run() -> anyhow::Result<Box<dyn SerializableOutput>> {
 fn refusal(status: u16, refused: &Refusal, account: Option<&str>) -> String {
     match (status, refused.error.as_str(), account) {
         (400, "invalid_grant", Some(account)) => format!(
-            "the security token service issues no S3 credentials for the token of {account}: it \
-             may have expired, so try again"
+            "the security token service issues no S3 credentials for the token of {account}: the \
+             token has expired, or it is of a kind that gets none. Trying again helps only after \
+             an expiry; otherwise check that the account is a service account of a project"
         ),
-        (400, "invalid_grant", None) => "the security token service issues S3 credentials for a \
-             service account's token only, not for a person's login: act as a service account with \
-             --impersonate-service-account (or the profile's impersonate-service-account). A \
-             service account's token is refused once it has expired"
+        (400, "invalid_grant", None) => "the security token service issues S3 credentials for the \
+             access token of a service account only. It refused this token: a person's login, \
+             ORIGINCLOUD_ACCESS_TOKEN, a CI job's token and an instance's credentials are not \
+             that, and a token that has expired is refused too. To act as a service account, use \
+             --impersonate-service-account (or the profile's impersonate-service-account). If \
+             the token has expired, sign in again with `origin id login` or get a new one"
             .to_owned(),
         _ => refused.describe(status),
     }

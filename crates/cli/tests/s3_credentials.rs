@@ -80,6 +80,10 @@ fn refused(status: u16, body: Value) -> Response {
 /// `origin s3 credentials` with `args`, in the `table` format a person's
 /// profile has by default.
 async fn run(server: &Recording, args: &[&str]) -> Output {
+    run_as(server, args, "table").await
+}
+
+async fn run_as(server: &Recording, args: &[&str], format: &str) -> Output {
     let url = server.server.url();
     let args: Vec<&str> = ["credentials"].iter().chain(args).copied().collect();
     server
@@ -88,7 +92,7 @@ async fn run(server: &Recording, args: &[&str]) -> Output {
             &args,
             &[
                 ("ORIGINCLOUD_STS_ENDPOINT", url.as_str()),
-                ("ORIGINCLOUD_OUTPUT_FORMAT", "table"),
+                ("ORIGINCLOUD_OUTPUT_FORMAT", format),
             ],
         )
         .await
@@ -210,4 +214,58 @@ async fn an_answer_without_a_key_is_refused_without_quoting_it() {
         assert!(!stderr(&output).contains(SECRET));
         assert!(!stderr(&output).contains(SESSION_TOKEN));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_single_line_comes_out_in_every_format() {
+    let server = sts(|| Response::json(credentials().to_string())).await;
+    let mut printed = Vec::new();
+    for format in ["table", "json", "name", "wide"] {
+        let output = run_as(&server, &["--impersonate-service-account", ACCOUNT], format).await;
+        assert!(output.status.success(), "{format}: {}", stderr(&output));
+        assert_eq!(stderr(&output), "", "{format}");
+        let text = stdout(&output);
+        assert_eq!(text.trim_end().lines().count(), 1, "{format}: {text}");
+        assert!(serde_json::from_str::<Value>(&text).is_ok(), "{format}");
+        printed.push(text);
+    }
+    assert!(
+        printed.windows(2).all(|pair| pair[0] == pair[1]),
+        "{printed:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_session_fails_on_standard_error_and_never_prompts() {
+    let server = sts(|| Response::json(credentials().to_string())).await;
+    std::fs::remove_file(server.home.path().join("origincloud/session.json")).unwrap();
+    let url = server.server.url();
+    let output = server
+        .run_with(
+            "s3",
+            &["credentials"],
+            &[
+                ("ORIGINCLOUD_STS_ENDPOINT", url.as_str()),
+                ("ORIGINCLOUD_OUTPUT_FORMAT", "json"),
+                ("ORIGINCLOUD_METADATA_DISABLED", "true"),
+            ],
+        )
+        .await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    assert!(!stderr(&output).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unavailable_sts_is_asked_three_times() {
+    let server = recording(|_| refused(503, json!({"error": "temporarily_unavailable"}))).await;
+    let output = run(&server, &[]).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    assert!(
+        stderr(&output).contains("temporarily unavailable"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(server.requests().len(), 3);
 }

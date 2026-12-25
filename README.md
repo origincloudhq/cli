@@ -390,7 +390,8 @@ nowhere.
 #### Terraform's S3 backend
 
 With the profile above, the state lives in a bucket and no key is written
-anywhere. The backend takes the endpoint in its own `endpoints`:
+anywhere. The backend takes the endpoint in its own `endpoints`. `use_lockfile` needs
+Terraform 1.10 or later:
 
 ```hcl
 terraform {

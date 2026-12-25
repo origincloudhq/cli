@@ -44,7 +44,11 @@ impl Refusal {
         match self.error.as_str() {
             "invalid_request" => format!(
                 "the security token service refused the request: {}",
+                // The STS's words reach a terminal: no escape sequences.
                 self.error_description
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect::<String>()
             ),
             "" => format!("the security token service answered with HTTP {status}"),
             error => format!("the security token service answered with HTTP {status}: {error}"),
