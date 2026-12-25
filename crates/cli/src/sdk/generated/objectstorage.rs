@@ -71,6 +71,18 @@ pub enum Commands {
         long_about = "Turns a bucket's versioning on (`ENABLED`) or pauses it (`SUSPENDED`), and returns the versioning as it stands after, as S3's `PutBucketVersioning` (`PUT /{bucket}?versioning`) does: the two set the same state, and either reads what the other set. Setting the state the bucket has already succeeds and changes nothing. A bucket can't go back to `UNVERSIONED` once versioning was enabled: `UNVERSIONED` and `STATUS_UNSPECIFIED` are refused with `BAD_REQUEST`.\n\nA bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. A bucket the platform blocked for abuse (`blocked`) is refused with `FAILED_PRECONDITION`. A bucket whose storage is still being set up (`CREATING`), or whose storage can't be asked now, is refused with `UNAVAILABLE`, to be retried. Needs `objectstorage.bucket.set_versioning` on the bucket, the permission S3's `PutBucketVersioning` needs."
     )]
     SetBucketVersioning(SetBucketVersioningArgs),
+    #[command(
+        name = "get-bucket-default-retention",
+        about = "Returns the default retention of a bucket with object lock, read from the bucket's storage at the time of the call",
+        long_about = "Returns the default retention of a bucket with object lock, read from the bucket's storage at the time of the call. `mode` is `MODE_UNSPECIFIED` and `days` and `years` are unset when it has none, as for a bucket without object lock. Needs `objectstorage.bucket.get_default_retention` on the bucket. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. If the bucket's storage can't be asked now, the call is refused with `UNAVAILABLE`, to be retried."
+    )]
+    GetBucketDefaultRetention(GetBucketDefaultRetentionArgs),
+    #[command(
+        name = "set-bucket-default-retention",
+        about = "Sets the default retention of a bucket with object lock, or removes it, and returns it as it stands after",
+        long_about = "Sets the default retention of a bucket with object lock, or removes it, and returns it as it stands after. Give `--mode` and one of `--days` and `--years` to set it, or none of the three to remove it. It replaces the one the bucket had. Setting what the bucket has already succeeds and changes nothing.\n\nA default retention applies to the object versions written after it was set. Versions written before keep the retention they have, or have none: changing or removing the default doesn't shorten, extend or lift it.\n\nA bucket created without object lock is refused with `FAILED_PRECONDITION`: object lock can only be enabled when a bucket is created. So is a bucket the platform blocked for abuse (`blocked`). A mode without a period, a period without a mode, both `--days` and `--years`, and a period below 1 or above the maximum are refused with `BAD_REQUEST`. A bucket that doesn't exist, or was deleted, is refused with `NOT_FOUND`. A bucket whose storage is still being set up (`CREATING`), or whose storage can't be asked now, is refused with `UNAVAILABLE`, to be retried. Needs `objectstorage.bucket.set_default_retention` on the bucket, a permission of its own."
+    )]
+    SetBucketDefaultRetention(SetBucketDefaultRetentionArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -91,6 +103,12 @@ pub async fn run(
         Commands::SetBucketWebsite(args) => set_bucket_website(ctx, args).await,
         Commands::GetBucketVersioning(args) => get_bucket_versioning(ctx, args).await,
         Commands::SetBucketVersioning(args) => set_bucket_versioning(ctx, args).await,
+        Commands::GetBucketDefaultRetention(args) => {
+            get_bucket_default_retention(ctx, args).await
+        }
+        Commands::SetBucketDefaultRetention(args) => {
+            set_bucket_default_retention(ctx, args).await
+        }
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -306,6 +324,17 @@ pub struct CreateBucketArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// Whether the bucket has object lock, which keeps object versions from
+    /// being deleted or overwritten while a retention holds them. Set when the
+    /// bucket is created, and never changed after: a bucket without it can't
+    /// be given it, nor one with it lose it. A bucket with object lock has
+    /// versioning enabled from the start, and it can't be suspended.
+    #[arg(
+        long = "object-lock-enabled",
+        value_name = "true|false",
+        action = clap::ArgAction::Set
+    )]
+    pub object_lock_enabled: Option<bool>,
     /// A UUID; a repeat with the same id within a day returns the bucket the
     /// first request created, as it was then, instead of answering `CONFLICT`. One is generated when not given.
     #[arg(long = "request-id")]
@@ -323,6 +352,7 @@ async fn create_bucket(
     let parent = names.name("projects/{project}/regions/{region}")?;
     let bucket = ::origincloud_objectstorage::v1beta1::Bucket {
         tags: tags(&args.tag),
+        object_lock_enabled: args.object_lock_enabled.unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_objectstorage::v1beta1::CreateBucketRequest {
@@ -782,6 +812,154 @@ async fn call_set_bucket_versioning(
 > {
     ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
         .set_bucket_versioning(request)
+        .await
+}
+/// The flags of `get-bucket-default-retention`.
+#[derive(clap::Args, Debug)]
+pub struct GetBucketDefaultRetentionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The default retention to return,
+    /// `projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+}
+async fn get_bucket_default_retention(
+    ctx: &Context<'_>,
+    args: GetBucketDefaultRetentionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let request = ::origincloud_objectstorage::v1beta1::GetBucketDefaultRetentionRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_bucket_default_retention(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.BucketDefaultRetention")
+}
+async fn call_get_bucket_default_retention(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::GetBucketDefaultRetentionRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::BucketDefaultRetention,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .get_bucket_default_retention(request)
+        .await
+}
+/// The flags of `set-bucket-default-retention`.
+#[derive(clap::Args, Debug)]
+pub struct SetBucketDefaultRetentionArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The default retention to set or remove,
+    /// `projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`.
+    ///
+    /// Its id, completed with `--project` and `--region`, or its full name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`, or its relative name, `projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`.
+    #[arg(long = "bucket", value_name = "BUCKET")]
+    pub bucket: String,
+    /// How firmly the retention holds. Required with `--days` or `--years`; unset,
+    /// with neither of them, removes the bucket's default retention.
+    #[arg(long = "mode", value_parser = ["GOVERNANCE", "COMPLIANCE"])]
+    pub mode: Option<String>,
+    /// How many days to retain a version from its write, 1 to 36500. Can't be
+    /// set together with `--years`.
+    ///
+    /// Unset when not given.
+    #[arg(long = "days")]
+    pub days: Option<i32>,
+    /// How many years to retain a version from its write, 1 to 100. Can't be
+    /// set together with `--days`.
+    ///
+    /// Unset when not given.
+    #[arg(long = "years")]
+    pub years: Option<i32>,
+    /// A UUID; a repeat with the same id within a day returns the default
+    /// retention as the first request left it instead of setting it again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+}
+async fn set_bucket_default_retention(
+    ctx: &Context<'_>,
+    args: SetBucketDefaultRetentionArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[("project", args.project.as_deref()), ("region", args.region.as_deref())],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention"],
+            &["objectstorage"],
+            "bucket",
+            Some(args.bucket.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention"],
+            &["objectstorage"],
+            "bucket",
+            args.bucket.as_str(),
+        )?;
+    let request = ::origincloud_objectstorage::v1beta1::SetBucketDefaultRetentionRequest {
+        name,
+        mode: args
+            .mode
+            .as_deref()
+            .and_then(
+                ::origincloud_objectstorage::v1beta1::bucket_default_retention::Mode::from_str_name,
+            )
+            .map_or(0, |v| v as i32),
+        days: args.days,
+        years: args.years,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_set_bucket_default_retention(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.objectstorage.v1beta1.BucketDefaultRetention")
+}
+async fn call_set_bucket_default_retention(
+    client: &ReadClient,
+    request: ::origincloud_objectstorage::v1beta1::SetBucketDefaultRetentionRequest,
+) -> ::core::result::Result<
+    ::origincloud_objectstorage::v1beta1::BucketDefaultRetention,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_objectstorage::v1beta1::ObjectStorageClient::new(client.sdk())
+        .set_bucket_default_retention(request)
         .await
 }
 /// A `::origincloud_objectstorage::v1beta1::bucket::Website` from its `KEY=VALUE,...` form; a key that is a field only the
