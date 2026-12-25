@@ -29,7 +29,9 @@ time on it. CI must pass: the checks below, run on every pull request.
   endpoint, which isn't part of the API definitions, with the commands'
   credentials as `Authorization: Bearer`; nothing is signed, and no AWS SDK
   is used. Their tests, `crates/cli/tests/s3.rs`, run them against a local
-  server.
+  server. `origin s3 credentials` calls no S3 endpoint: it exchanges the
+  commands' access token at the security token service (`src/sdk/sts.rs`)
+  for temporary S3 credentials, for tools that sign with SigV4.
 - A group per service of the API, such as `origin pvs` and
   `origin location`, is generated (`crates/cli/src/sdk/generated/`) from the
   API definitions in [origincloudhq/api](https://github.com/origincloudhq/api),

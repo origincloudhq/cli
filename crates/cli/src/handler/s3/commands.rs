@@ -37,6 +37,14 @@ pub(crate) struct S3Cli {
     pub(super) command: S3Commands,
 }
 
+impl S3Cli {
+    /// Whether a program reads the command's standard output, such as an AWS
+    /// SDK: its errors go to standard error, whatever the output format.
+    pub(crate) fn is_exec_plugin(&self) -> bool {
+        matches!(self.command, S3Commands::Credentials)
+    }
+}
+
 #[derive(Subcommand, Debug)]
 pub(super) enum S3Commands {
     /// List buckets, or the objects of a bucket.
@@ -89,4 +97,17 @@ pub(super) enum S3Commands {
         #[command(flatten)]
         confirmation: Confirmation,
     },
+
+    /// Print temporary S3 credentials, for tools that only sign with SigV4.
+    ///
+    /// The output is what the AWS CLI, the AWS SDKs and Terraform's S3
+    /// backend read from a profile's `credential_process`: an access key id,
+    /// a secret and a session token, valid for an hour. They are printed to
+    /// standard output and stored nowhere; `--output`, `--endpoint` and
+    /// `--region` change nothing.
+    ///
+    /// They act as a service account: give
+    /// `--impersonate-service-account`, or use a service account's
+    /// credentials file, CI job or instance. A person's own login gets none.
+    Credentials,
 }

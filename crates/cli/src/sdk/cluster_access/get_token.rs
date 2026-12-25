@@ -9,11 +9,7 @@ use serde_json::{json, Value};
 
 use super::{exchange, full_name, CLUSTER, SERVICE};
 use crate::output::{SerializableOutput, SerializationError};
-use crate::sdk::credentials;
-use crate::sdk::runtime::{api_error, check_endpoint_as, full_reference, Context};
-
-/// Where the security token service is, when not at its own host.
-const ENV_STS_ENDPOINT: &str = "ORIGINCLOUD_STS_ENDPOINT";
+use crate::sdk::runtime::{full_reference, Context};
 
 /// The flags of `get-token`.
 #[derive(clap::Args, Debug)]
@@ -35,22 +31,9 @@ pub async fn run(
         .ok_or_else(|| anyhow!("--cluster: {cluster:?} has no relative name"))?;
     let cluster = full_name(relative);
 
-    let endpoint = match std::env::var(ENV_STS_ENDPOINT)
-        .ok()
-        .filter(|v| !v.is_empty())
-    {
-        Some(endpoint) => check_endpoint_as(ENV_STS_ENDPOINT, &endpoint)?,
-        None => origincloud_core::credentials::STS_ENDPOINT.to_owned(),
-    };
-    let subject = credentials::credentials()
-        .map_err(api_error)?
-        .token()
-        .await
-        .map_err(|e| anyhow!(credentials::describe(&e)))?;
-
     // Counted from before the request: never later than the token's own end.
     let asked = Utc::now();
-    let exchanged = exchange::exchange(&endpoint, &cluster, &subject).await?;
+    let exchanged = exchange::exchange(&cluster).await?;
     Ok(Box::new(ExecCredential {
         expires: asked + chrono::Duration::seconds(exchanged.expires_in.into()),
         token: exchanged.access_token,

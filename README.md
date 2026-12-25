@@ -85,6 +85,7 @@ origin location list-zones
 origin pvs list-volumes --project my-project-123 --zone eu-central1-az1
 origin objectstorage list-buckets --project my-project-123 --region eu-central1
 origin s3 ls s3://my-bucket/logs/    # the objects of Object Storage
+origin s3 credentials --impersonate-service-account //iam.origincloudapis.eu/organizations/my-org/serviceAccounts/uploader  # for other S3 tools
 origin --help                        # every command group
 origin pvs create-volume --help      # every flag of a command
 ```
@@ -352,6 +353,71 @@ origin s3 rm s3://my-bucket/logs --recursive --yes
   (`SlowDown`, `ServiceUnavailable`) and a dropped connection are retried, at
   most five attempts.
 - **Keys** with a `.` or `..` segment are refused: a URL can't carry them.
+
+### Other S3 tools: `origin s3 credentials`
+
+The AWS CLI, the AWS SDKs, Terraform's S3 backend and other S3 tools sign
+their requests with SigV4 and can't send your login's token. `origin s3
+credentials` gives them temporary credentials instead of an HMAC key: an access
+key id, a secret and a session token, valid for an hour, in the form a
+profile's `credential_process` is read in.
+
+They act as a service account. A person's own login gets none, so impersonate
+one (see [Impersonating a service account](#impersonating-a-service-account)),
+which also needs the roles for the objects, such as
+`roles/objectstorage.object-user`. A service account's credentials file, a CI
+job's OIDC token and an instance's service account need no impersonation. In
+`~/.aws/config`:
+
+```ini
+[profile origin]
+credential_process = origin s3 credentials --impersonate-service-account //iam.origincloudapis.eu/organizations/my-org/serviceAccounts/uploader
+region = eu-central1
+endpoint_url = https://objectstorage.eu-central1.origincloud.zone
+request_checksum_calculation = when_required
+response_checksum_validation = when_required
+```
+
+```sh
+aws s3 ls --profile origin
+```
+
+The tool runs the command again when the credentials expire, so `origin` must
+be on its `PATH`. The command never prompts: once your login has expired, run
+`origin id login` again. The credentials are printed to the tool and stored
+nowhere.
+
+#### Terraform's S3 backend
+
+With the profile above, the state lives in a bucket and no key is written
+anywhere. The backend takes the endpoint in its own `endpoints`. `use_lockfile` needs
+Terraform 1.10 or later:
+
+```hcl
+terraform {
+  backend "s3" {
+    profile      = "origin"
+    bucket       = "my-terraform-state"
+    key          = "prod/terraform.tfstate"
+    region       = "eu-central1"
+    endpoints    = { s3 = "https://objectstorage.eu-central1.origincloud.zone" }
+    use_lockfile = true
+
+    # There is no AWS account to check against.
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+  }
+}
+```
+
+Create the bucket first (`origin objectstorage create-bucket`), and keep
+versioning on it, so that an earlier state can be restored. The service account
+needs to read, write, list and delete objects in it: the lock is an object that
+is deleted again.
 
 ## The generated commands
 

@@ -91,7 +91,9 @@ pub(crate) enum Commands {
     /// Storage, with your login.
     ///
     /// The requests go to the region's S3 endpoint with the access token
-    /// `origin id token` prints: no HMAC key is needed.
+    /// `origin id token` prints: no HMAC key is needed. For tools that only
+    /// sign with SigV4, `origin s3 credentials` prints temporary S3
+    /// credentials.
     S3(S3Cli),
 
     /// The groups generated from the API definitions, one per service, such
