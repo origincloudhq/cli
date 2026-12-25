@@ -6,7 +6,8 @@ description: >-
   subnets, security groups and their rules, floating IPs, internet and NAT
   gateways, site-to-site VPNs, images and key pairs, DNS zones and records,
   buckets and their objects (`origin s3`), service accounts and role
-  bindings, projects, costs and usage, and support cases. Use
+  bindings, projects, costs and usage, and support cases; set up `kubectl`
+  for Kubernetes clusters and S3 tools such as the AWS CLI. Use
   whenever a task runs `origin`, names an Origin Cloud resource
   (`projects/…/zones/…`) or asks to launch, resize, open, grant, delete or
   check something on Origin Cloud; also for `origin id login` and the
@@ -242,6 +243,10 @@ read.
 - Credentials:
   - `origin iam create-hmac-key` and `origin iam rotate-hmac-key`: the HMAC
     secret, in `secret`.
+  - `origin s3 credentials` and `origin kubernetes get-token`: temporary
+    credentials and a token. A tool's configuration runs them: see the
+    [objectstorage](references/objectstorage-workflows.md) and
+    [kubernetes](references/kubernetes-workflows.md) workflows.
   - `origin iam create-service-account-key`: the private key, in the
     credentials file (`--credentials-file`).
   - `origin compute create-key-pair` without `--public-key`: the private key,
@@ -291,7 +296,7 @@ and the checks the commands alone don't show.
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
 | iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
 | kms | [references/kms.md](references/kms.md) | grants, keys, publicKeys |
-| kubernetes | [references/kubernetes.md](references/kubernetes.md) | clusters, nodePools |
+| kubernetes | [references/kubernetes.md](references/kubernetes.md), [workflows](references/kubernetes-workflows.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
 | network | [references/network.md](references/network.md), [workflows](references/network-workflows.md) | acls, aclAssociations, aclRules, customerGateways, floatingIps, floatingIpAssociations, internetGateways, natGateways, networkInterfaces, networkLoadBalancers, listeners, networkLoadBalancerSecurityGroupAssociations, resolverPolicies, resolverPolicyAssociations, routes, routeTables, routeTableAssociations, securityGroups, securityGroupAssociations, securityGroupRules, subnets, targetGroups, targets, vpcs, vpcEndpoints, vpnConnections, vpnGateways |
 | objectstorage | [references/objectstorage.md](references/objectstorage.md), [workflows](references/objectstorage-workflows.md) | buckets, bucketVersionings, bucketDefaultRetentions |
