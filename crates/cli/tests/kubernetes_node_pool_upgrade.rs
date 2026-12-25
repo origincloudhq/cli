@@ -1,6 +1,6 @@
-//! `origin kubernetes update-node-pool --kubernetes-version`: the version is
-//! named in the update mask and sent only when the flag is given, and a
-//! paused upgrade prints the API's message.
+//! `origin kubernetes update-node-pool --kubernetes-version`: it needs
+//! `--yes`, the version is named in the update mask and sent only when the
+//! flag is given, and a paused upgrade prints the API's message.
 
 mod common;
 
@@ -22,7 +22,10 @@ async fn the_version_is_sent_only_when_given() {
     let server =
         recording(|_: &Received| Response::json(json!({ "name": OPERATION }).to_string())).await;
 
-    for extra in [["--kubernetes-version", "1.32"], ["--node-count", "3"]] {
+    for extra in [
+        vec!["--kubernetes-version", "1.32", "--yes"],
+        vec!["--node-count", "3"],
+    ] {
         let mut args = update(&extra);
         args.push("--no-wait");
         success(&server.run("kubernetes", &args).await);
@@ -46,6 +49,20 @@ async fn the_version_is_sent_only_when_given() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_upgrade_without_yes_is_refused_before_any_request() {
+    let server = recording(|_: &Received| Response::json("{}".to_owned())).await;
+
+    let output = server
+        .run("kubernetes", &update(&["--kubernetes-version", "1.32"]))
+        .await;
+
+    let said = failure(&output);
+    assert!(said.contains("can't go back"), "{said}");
+    assert!(said.contains("--yes"), "{said}");
+    assert!(server.requests().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_paused_upgrade_prints_the_apis_message() {
     const MESSAGE: &str = "the upgrade paused: node n-abc12 didn't drain within 15 minutes; \
                            it goes on by itself once the node's pods can be evicted";
@@ -61,7 +78,10 @@ async fn a_paused_upgrade_prints_the_apis_message() {
     .await;
 
     let output = server
-        .run("kubernetes", &update(&["--kubernetes-version", "1.32"]))
+        .run(
+            "kubernetes",
+            &update(&["--kubernetes-version", "1.32", "--yes"]),
+        )
         .await;
 
     let said = failure(&output);
