@@ -328,7 +328,7 @@ Arguments and attributes of `origincloud_network_network_interface`:
 | `project` | required, replaces | The project the network interface is in. |
 | `security_groups` | computed | The full names of the security groups that filter the interface's traffic, as its security group associations (each a `SecurityGroupAssociation`) set them. |
 | `source_address_check` | optional, computed | Whether a packet the instance sends must carry the interface's own MAC and IP address as its source; `true` when left unset. |
-| `state` | computed | Whether the interface is in use. |
+| `state` | computed | Whether the interface is in use. One of `AVAILABLE`, `ATTACHED`. |
 | `subnet` | required, replaces | The full name of the subnet the interface has its addresses in, in the same project and zone. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `zone` | required, replaces | The zone the network interface is in. |
@@ -360,7 +360,7 @@ Arguments and attributes of `origincloud_network_network_load_balancer`:
 | `project` | required, replaces | The project the network load balancer is in. |
 | `region` | required, replaces | The region the network load balancer is in. |
 | `scheme` | required, replaces | Who can reach the network load balancer. |
-| `state` | computed | Where the network load balancer is in serving. |
+| `state` | computed | Where the network load balancer is in serving. One of `PROVISIONING`, `ACTIVE`, `DEGRADED`, `FAILED`. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `vpc` | computed | The VPC the network load balancer is in, by its full name: its subnets'. |
 | `zonal_parts` | required, replaces | The network load balancer's part in each zone it is enabled in: at least one, at most one per zone, all in subnets of one VPC. |
@@ -839,7 +839,7 @@ Arguments and attributes of `origincloud_network_vpn_connection`:
 | `remote_prefixes` | required | The prefixes behind the far end that the tunnel carries traffic to, 1 to 20, each in CIDR notation with no bits set past its length, such as `198.51.100.0/24`. |
 | `rotation_triggers` | optional | Arbitrary values that rotate the connection's key when they change, as `keepers` do for the random provider: the update calls the API's key rotation in place, and `pre_shared_key` and, on a WireGuard connection, `wireguard_public_key` take the new values. |
 | `tags` | optional | Labels of your own, at most 50. |
-| `tunnel_state` | computed | Whether the tunnel carries traffic. |
+| `tunnel_state` | computed | Whether the tunnel carries traffic. One of `DOWN`, `UP`. |
 | `type` | required, replaces | The tunnel's technology. |
 | `vpn_gateway` | required, replaces | The full name of the VPN gateway the tunnel ends at on the VPC's side, in the connection's zone and project. |
 | `wireguard_endpoint` | computed | Where your device reaches the gateway on a `WIREGUARD` connection: the connection's floating IP and UDP port 51820, written `<address>:<port>`. |
@@ -870,7 +870,7 @@ Arguments and attributes of `origincloud_network_vpn_gateway`:
 | `id` | computed | The vpn gateway's full resource name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/vpnGateways/{vpn_gateway}`: what an argument that refers to the vpn gateway takes. |
 | `name` | computed | The gateway's resource name. |
 | `project` | required, replaces | The project the vpn gateway is in. |
-| `state` | computed | Where the gateway is in serving its tunnels. |
+| `state` | computed | Where the gateway is in serving its tunnels. One of `PLACING`, `ACTIVE`, `UNPLACEABLE`. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `vpc` | required, replaces | The full name of the VPC the gateway serves, of the same project, in the zone's region. |
 | `zone` | required, replaces | The zone the vpn gateway is in. |

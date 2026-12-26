@@ -42,7 +42,7 @@ Arguments and attributes of `origincloud_secret_manager_secret`:
 | `project` | required, replaces | The project the secret is in. |
 | `region` | required, replaces | The region the secret is in. |
 | `secret_id` | required, replaces | The id of the secret, the last segment of its name: 1 to 63 characters, lowercase letters, digits and hyphens, starting with a letter (`[a-z][a-z0-9-]{0,62}`), such as `billing-db-password`. |
-| `state` | computed | Whether the secret is in use or scheduled for deletion. |
+| `state` | computed | Whether the secret is in use or scheduled for deletion. One of `ACTIVE`, `DELETED`. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `update_time` | computed | When the secret last changed. |
 
@@ -77,7 +77,7 @@ Arguments and attributes of `origincloud_secret_manager_secret_version`:
 | `project` | required, replaces | The project the secret version is in. |
 | `region` | required, replaces | The region the secret version is in. |
 | `secret` | required, replaces | The secret the secret version is in. |
-| `state` | computed | Whether the version's payload can be accessed. |
+| `state` | computed | Whether the version's payload can be accessed. One of `ENABLED`, `DISABLED`, `DELETED`. |
 | `version` | computed | The version's number, the last segment of its `name`, numbered from 1 in the order the versions were added. |
 
 ## Other actions

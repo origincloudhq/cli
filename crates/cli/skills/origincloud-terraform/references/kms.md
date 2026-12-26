@@ -92,7 +92,7 @@ Attributes of `origincloud_kms_public_key`:
 
 | Name | Mode | About |
 |---|---|---|
-| `algorithm` | computed | The algorithm the key version signs with. |
+| `algorithm` | computed | The algorithm the key version signs with. One of `ENCRYPT_DECRYPT`, `SIGN_ECDSA_P256_SHA256`, `SIGN_ED25519`. |
 | `id` | computed | The public key's full resource name, `//kms.origincloudapis.eu/projects/{project}/regions/{region}/keys/{key}/versions/{version}/publicKey`: what an argument that refers to the public key takes. |
 | `name` | required | The public key's resource name: its version's, followed by `/publicKey`. |
 | `pem` | computed | The public key as a PEM-encoded SubjectPublicKeyInfo, which OpenSSL and most libraries read. |

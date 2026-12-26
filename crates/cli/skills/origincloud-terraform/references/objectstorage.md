@@ -36,15 +36,15 @@ Arguments and attributes of `origincloud_objectstorage_bucket`:
 | `blocked` | computed | Whether the platform blocked the bucket for abuse. |
 | `bucket_id` | required, replaces | The name of the bucket, the last segment of its resource name and the name S3 clients address it by, such as `billing-exports`. |
 | `create_time` | computed | When the bucket was created. |
-| `hmac_key_access` | computed | Whether the bucket accepts requests signed with an HMAC key, the static S3 credential of an `EXTERNAL` service account. |
+| `hmac_key_access` | computed | Whether the bucket accepts requests signed with an HMAC key, the static S3 credential of an `EXTERNAL` service account. One of `DENIED`, `ALLOWED`. |
 | `id` | computed | The bucket's full resource name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`: what an argument that refers to the bucket takes. |
 | `name` | computed | The bucket's resource name, `projects/{project}/regions/{region}/buckets/{bucket}`. |
 | `object_count` | computed | The objects the bucket holds, as of `usage_update_time`, counted as `stored_bytes` counts bytes: every object version, noncurrent ones included. |
 | `object_lock_enabled` | optional, computed, replaces | Whether the bucket has object lock, which keeps object versions from being deleted or overwritten while a retention holds them. |
 | `project` | required, replaces | The project the bucket is in. |
-| `public_access` | computed | Whether anyone may read the bucket's objects without a credential. |
+| `public_access` | computed | Whether anyone may read the bucket's objects without a credential. One of `PRIVATE`, `PUBLIC_READ`. |
 | `region` | required, replaces | The region the bucket is in. |
-| `state` | computed | Whether the bucket serves requests yet. |
+| `state` | computed | Whether the bucket serves requests yet. One of `CREATING`, `ACTIVE`, `FAILED`. |
 | `state_reason` | computed | Why the bucket is `FAILED`, and what fixes it; empty in any other state. |
 | `stored_bytes` | computed | The bytes the bucket stores, as of `usage_update_time`, as the storage backend's bucket statistics count them: every object version counts, noncurrent versions of a versioned bucket included. |
 | `tags` | optional, replaces | Labels of your own, at most 50. |
@@ -65,7 +65,7 @@ Attributes of `origincloud_objectstorage_bucket_default_retention`:
 |---|---|---|
 | `days` | computed | How many days a version is retained from its write; unset when the period is in years. |
 | `id` | computed | The bucket default retention's full resource name, `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`: what an argument that refers to the bucket default retention takes. |
-| `mode` | computed | How firmly the retention holds. |
+| `mode` | computed | How firmly the retention holds. One of `GOVERNANCE`, `COMPLIANCE`. |
 | `name` | required | The default retention's resource name, `projects/{project}/regions/{region}/buckets/{bucket}/defaultRetention`. |
 | `years` | computed | How many years a version is retained from its write; unset when the period is in days. |
 

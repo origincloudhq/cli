@@ -19,14 +19,14 @@ use crate::output::SerializableOutput;
 pub enum Commands {
     #[command(
         name = "get-instance-type",
-        about = "Returns an instance type",
-        long_about = "Returns an instance type."
+        about = "Returns an instance type by name, a retired one too, with `available` false: an instance launched as a type that has since been retired resolves its size here",
+        long_about = "Returns an instance type by name, a retired one too, with `available` false: an instance launched as a type that has since been retired resolves its size here."
     )]
     GetInstanceType(GetInstanceTypeArgs),
     #[command(
         name = "list-instance-types",
-        about = "Lists every instance type, including those no longer offered, which instances launched as them still report: check `available` before launching as one",
-        long_about = "Lists every instance type, including those no longer offered, which instances launched as them still report: check `available` before launching as one."
+        about = "Lists the instance types an instance can be launched as now",
+        long_about = "Lists the instance types an instance can be launched as now. A retired type is left out; reach it by name with `GetInstanceType`."
     )]
     ListInstanceTypes(ListInstanceTypesArgs),
     #[command(
@@ -127,8 +127,8 @@ pub enum Commands {
     LaunchInstance(LaunchInstanceArgs),
     #[command(
         name = "update-instance",
-        about = "Changes an instance's type, tags or service account",
-        long_about = "Changes an instance's type, tags or service account. A new `--instance-type` needs the instance `STOPPED`, and is refused with `FAILED_PRECONDITION` otherwise; it takes effect at the next start. A larger type is checked against the same vCPU quota a launch is. With the instance's `--etag`, refused with `CONFLICT` unless the instance still has it, so a change read from an older version, such as a tag map edited and written back whole, can't overwrite another writer's. The operation is done once the instance shows the change."
+        about = "Changes an instance's type, tags, service account, shutdown behavior or serial console switch",
+        long_about = "Changes an instance's type, tags, service account, shutdown behavior or serial console switch. A new `--instance-type` needs the instance `STOPPED`, and is refused with `FAILED_PRECONDITION` otherwise; it takes effect at the next start. A larger type is checked against the same vCPU quota a launch is. With the instance's `--etag`, refused with `CONFLICT` unless the instance still has it, so a change read from an older version, such as a tag map edited and written back whole, can't overwrite another writer's. The operation is done once the instance shows the change."
     )]
     UpdateInstance(UpdateInstanceArgs),
     #[command(
@@ -1928,7 +1928,8 @@ pub struct CreateInstanceArgs {
     #[arg(long = "shutdown-behavior", value_parser = ["STOP", "TERMINATE"])]
     pub shutdown_behavior: Option<String>,
     /// The instance's version, which changes whenever its state, state
-    /// reason, type, tags, service account or shutdown behavior does. Given
+    /// reason, type, tags, service account, shutdown behavior or serial
+    /// console switch does. Given
     /// to UpdateInstance, the update is refused with `CONFLICT` unless the
     /// instance is still this version: read it again and retry with the
     /// current one. Left empty, the update applies to whatever version the
@@ -1970,6 +1971,18 @@ pub struct CreateInstanceArgs {
         conflicts_with = "image_config_json"
     )]
     pub image_config: Vec<String>,
+    /// Whether interactive access to the instance's serial console is
+    /// allowed: a second lock beside the permission to connect, off until it
+    /// is switched on for the instance. Interactive access isn't available
+    /// yet; until it is, this changes nothing but the instance's record.
+    /// Changeable at any time before the instance is terminated, also while
+    /// it runs, with no restart. False when left unset at launch.
+    #[arg(
+        long = "serial-console-enabled",
+        value_name = "true|false",
+        action = clap::ArgAction::Set
+    )]
+    pub serial_console_enabled: Option<bool>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of launching a second instance. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2125,6 +2138,7 @@ async fn create_instance(
         etag: args.etag.clone().unwrap_or_default(),
         placement_group,
         image_config,
+        serial_console_enabled: args.serial_console_enabled.unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_compute::v1beta1::CreateInstanceRequest {
@@ -2163,7 +2177,7 @@ pub struct LaunchInstanceArgs {
     pub zone: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the instance to launch. Required unless `--launch-template` is set. With `--launch-template`, the fields set here override the version's for this launch only, and the version stays as it is: a field left empty keeps the version's, so an override can't clear one. `image` or `imageFamily` replaces both of the version's, `sizeGib` and `storageClass` of `bootVolume` each replace the version's own, and `tags`, `networkInterfaces` and `localDisks` replace the version's whole. `serialConsoleEnabled` is the one field an override can clear: set to false, it replaces the version's true.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`serial_console_enabled`: Whether interactive access to the instance's serial console is allowed, as `Instance.serial_console_enabled` describes it. Interactive access isn't available yet. False when left unset. With a launch template, a launch that sets it, true or false, replaces the version's. `true` or `false`. Unset when not given.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the instance to launch, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data_partial(
@@ -2556,7 +2570,8 @@ async fn call_launch_instance(
             "no_tags",
             "service_account",
             "shutdown_behavior",
-            "etag"]
+            "etag",
+            "serial_console_enabled"]
         )
     )
 )]
@@ -2615,7 +2630,8 @@ pub struct UpdateInstanceArgs {
     #[arg(long = "shutdown-behavior", value_parser = ["STOP", "TERMINATE"])]
     pub shutdown_behavior: Option<String>,
     /// The instance's version, which changes whenever its state, state
-    /// reason, type, tags, service account or shutdown behavior does. Given
+    /// reason, type, tags, service account, shutdown behavior or serial
+    /// console switch does. Given
     /// to UpdateInstance, the update is refused with `CONFLICT` unless the
     /// instance is still this version: read it again and retry with the
     /// current one. Left empty, the update applies to whatever version the
@@ -2624,6 +2640,20 @@ pub struct UpdateInstanceArgs {
     /// Left as it is when not given.
     #[arg(long = "etag")]
     pub etag: Option<String>,
+    /// Whether interactive access to the instance's serial console is
+    /// allowed: a second lock beside the permission to connect, off until it
+    /// is switched on for the instance. Interactive access isn't available
+    /// yet; until it is, this changes nothing but the instance's record.
+    /// Changeable at any time before the instance is terminated, also while
+    /// it runs, with no restart. False when left unset at launch.
+    ///
+    /// Left as it is when not given.
+    #[arg(
+        long = "serial-console-enabled",
+        value_name = "true|false",
+        action = clap::ArgAction::Set
+    )]
+    pub serial_console_enabled: Option<bool>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the instance again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -2695,6 +2725,10 @@ async fn update_instance(
     if let Some(value) = args.etag.clone() {
         instance.etag = value;
         paths.push("etag".to_owned());
+    }
+    if let Some(value) = args.serial_console_enabled {
+        instance.serial_console_enabled = value;
+        paths.push("serial_console_enabled".to_owned());
     }
     let request = ::origincloud_compute::v1beta1::UpdateInstanceRequest {
         instance: Some(instance),
@@ -3605,7 +3639,7 @@ pub struct CreateLaunchTemplateArgs {
     pub project: Option<String>,
     #[arg(
         long = "launch-template-data",
-        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The recipe of the version this shows, `version`: the default version's unless the name named another. On creation, the recipe of version 1.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`serial_console_enabled`: Whether interactive access to the instance's serial console is allowed, as `Instance.serial_console_enabled` describes it. Interactive access isn't available yet. False when left unset. With a launch template, a launch that sets it, true or false, replaces the version's. `true` or `false`. Unset when not given.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The recipe of the version this shows, `version`: the default version's unless the name named another, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -3976,7 +4010,7 @@ pub struct CreateLaunchTemplateVersionArgs {
     pub launch_template: String,
     #[arg(
         long = "launch-template-data",
-        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
+        long_help = "The new version's recipe.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`instance_type`, required: The instance type by its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`, such as `//compute.origincloudapis.eu/instanceTypes/gp1.core.2`: one whose `available` is true. Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.\n\n`image`: The full name of the image the boot volume is created from, in the launch's zone: one of the project's own, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`, or a public one, `//compute.origincloudapis.eu/zones/{zone}/images/{image}`. Set exactly one of `image` and `image_family`. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`. A resource of another scope takes its full name.\n\n`image_family`: The full name of the image family to launch the current public image of, `//compute.origincloudapis.eu/imageFamilies/{image_family}`. Set exactly one of `image` and `image_family`. Its id or its relative name, `imageFamilies/{image_family}`, or its full name, `//compute.origincloudapis.eu/imageFamilies/{image_family}`.\n\n`key_pair`: The full name of the key pair whose public key is installed for `login_user`, in the launch's project. Left empty, the instance is launched without one: its login user is still created, with no SSH key installed, so nobody can log in to it over SSH. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/keyPairs/{key_pair}`. A resource of another scope takes its full name.\n\n`login_user`: The account to log in as: a user created at first boot that holds the key pair, when there is one. A POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. The image's `default_user` when left empty.\n\n`service_account`: The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the project's organization, or of one of its projects, that isn't deleted. Launching with one needs `iam.service_account.act_as` on the service account as well. Empty for an instance that runs as none. Its full name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`; not a relative name or an id.\n\n`shutdown_behavior`: What happens when the instance's operating system shuts it down. `STOP` when left unspecified. One of `STOP`, `TERMINATE`.\n\n`placement_group`: The full name of a placement group of the instance's project to launch the instance into, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`, in the launch's zone: a launch in another zone is refused. With a `SPREAD_HOSTS` group, the instance is placed, among the hosts with room for it, on one holding the fewest other instances of the group: beside another only when every host without one is full. The group never causes the launch to be refused. Empty for an instance in none. Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/placementGroups/{placement_group}`. A resource of another scope takes its full name.\n\n`serial_console_enabled`: Whether interactive access to the instance's serial console is allowed, as `Instance.serial_console_enabled` describes it. Interactive access isn't available yet. False when left unset. With a launch template, a launch that sets it, true or false, replaces the version's. `true` or `false`. Unset when not given.\n\n`boot_volume`, `tags`, `network_interfaces`, `local_disks`, `user_data`, `image_config` are set only through `--launch-template-data-json`. A value with a comma in it goes through `--launch-template-data-json` too.",
         help = "The new version's recipe, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_launch_template_data(
@@ -5574,6 +5608,11 @@ fn parse_launch_template_data(
                 )?;
             }
             "placement_group" => out.placement_group = value.to_owned(),
+            "serial_console_enabled" => {
+                out.serial_console_enabled = Some(
+                    key_bool("serial_console_enabled", value)?,
+                );
+            }
             other => {
                 return Err(
                     unknown_key(
@@ -5587,6 +5626,7 @@ fn parse_launch_template_data(
                             "service_account",
                             "shutdown_behavior",
                             "placement_group",
+                            "serial_console_enabled",
                         ],
                         &[
                             "boot_volume",
@@ -5642,6 +5682,11 @@ fn parse_launch_template_data_partial(
                 )?;
             }
             "placement_group" => out.placement_group = value.to_owned(),
+            "serial_console_enabled" => {
+                out.serial_console_enabled = Some(
+                    key_bool("serial_console_enabled", value)?,
+                );
+            }
             other => {
                 return Err(
                     unknown_key(
@@ -5655,6 +5700,7 @@ fn parse_launch_template_data_partial(
                             "service_account",
                             "shutdown_behavior",
                             "placement_group",
+                            "serial_console_enabled",
                         ],
                         &[
                             "boot_volume",
@@ -5702,7 +5748,7 @@ fn parse_local_disk(
 }
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    json_arg, key_enum, key_scalar, key_values, required_keys, shortcut_reference,
-    unknown_key, with_shortcuts, config_block, with_config_block, JsonArg, Keyed,
-    Shortcut,
+    json_arg, key_bool, key_enum, key_scalar, key_values, required_keys,
+    shortcut_reference, unknown_key, with_shortcuts, config_block, with_config_block,
+    JsonArg, Keyed, Shortcut,
 };

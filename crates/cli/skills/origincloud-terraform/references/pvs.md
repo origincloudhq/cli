@@ -42,10 +42,10 @@ Arguments and attributes of `origincloud_pvs_snapshot`:
 | `project` | required, replaces | The project the snapshot is in. |
 | `protected` | optional, computed | Whether the snapshot is protected: only a protected snapshot is the source of volumes and images, and it can't be deleted. |
 | `protection_reason` | computed | Why the last protection change failed, when `protection_state` is `PROTECTION_FAILED`. |
-| `protection_state` | computed | Whether it is protected. |
+| `protection_state` | computed | Whether it is protected. One of `UNPROTECTED`, `PROTECTING`, `PROTECTED`, `UNPROTECTING`, `PROTECTION_FAILED`. |
 | `source_size_gib` | computed | The source volume's size in GiB when it was copied: the least a volume created from the snapshot holds. |
 | `source_volume` | required, replaces | The full name of the volume copied, in the same project and zone. |
-| `state` | computed | Where the copy is. |
+| `state` | computed | Where the copy is. One of `PENDING`, `COMPLETED`, `DELETING`, `DELETED`, `ERROR`. |
 | `state_reason` | computed | Why the snapshot is in `ERROR`; empty otherwise. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `zone` | required, replaces | The zone the snapshot is in. |
@@ -67,7 +67,7 @@ Attributes of `origincloud_pvs_storage_class`:
 | `default_class` | computed | Whether a volume created without a storage class is created in this one. |
 | `display_name` | computed | The name the console shows. |
 | `id` | computed | The storage class's full resource name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`: what an argument that refers to the storage class takes. |
-| `media` | computed | The media the class is backed by. |
+| `media` | computed | The media the class is backed by. One of `SSD`, `HDD`. |
 | `name` | required | The class's resource name, `storageClasses/gp1`. |
 
 ### Volume
@@ -98,12 +98,12 @@ Arguments and attributes of `origincloud_pvs_volume`:
 | `pending_size_gib` | computed | The size a resize under way is heading for; 0 when none is. |
 | `project` | required, replaces | The project the volume is in. |
 | `resize_reason` | computed | Why the last resize failed, when `resize_state` is `RESIZE_FAILED`. |
-| `resize_state` | computed | Where the last resize is. |
+| `resize_state` | computed | Where the last resize is. One of `RESIZE_COMPLETED`, `RESIZING`, `RESIZE_FAILED`. |
 | `retention_note` | computed | Why the volume is still here after the instance it was created with was terminated; empty in every other case. |
 | `size_gib` | required | The size in GiB, at least 1. |
 | `source_sha256` | computed | For a volume made by ImportVolume, the SHA-256 of its source file as it was served, before any conversion: 64 lowercase hex digits. |
 | `source_snapshot` | optional, computed, replaces | The full name of the snapshot the volume was created from, in the same project and zone; empty for an empty volume. |
-| `state` | computed | Where the volume is in its lifecycle. |
+| `state` | computed | Where the volume is in its lifecycle. One of `CREATING`, `AVAILABLE`, `IN_USE`, `DELETING`, `DELETED`, `ERROR`. |
 | `state_reason` | computed | Why the volume is in `ERROR`; empty otherwise. |
 | `storage_class` | optional, computed, replaces | The storage class by its full name, `//pvs.origincloudapis.eu/storageClasses/{storage_class}`. |
 | `tags` | optional | Labels of your own, at most 50. |
