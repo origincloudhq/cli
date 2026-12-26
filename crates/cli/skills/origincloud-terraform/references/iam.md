@@ -45,7 +45,7 @@ Attributes of `origincloud_iam_audit_log_entry`:
 | `id` | computed | The audit log entry's full resource name, `//iam.origincloudapis.eu/organizations/{organization}/auditLogEntries/{audit_log_entry}`: what an argument that refers to the audit log entry takes. |
 | `name` | required | The entry's resource name. |
 | `occur_time` | computed | When the change was made. |
-| `outcome` | computed | Whether the change was made. |
+| `outcome` | computed | Whether the change was made. One of `SUCCEEDED`, `DENIED`, `FAILED`. |
 | `project` | computed | The full name of the project the change was limited to, `//resourcemanager.origincloudapis.eu/projects/{project}`; empty for a change to the whole organization. |
 | `target` | computed | The full name of what it was done to, such as a member's, or the email address invited; empty when the action has no target. |
 
@@ -81,7 +81,7 @@ Arguments and attributes of `origincloud_iam_federated_credential`:
 | `organization` | optional, replaces | The id of the organization the service account is in. |
 | `project` | optional, replaces | The id of the project the service account is in. |
 | `service_account` | required, replaces | The service account the federated credential is in. |
-| `state` | computed | Where the federated credential is in its lifecycle. |
+| `state` | computed | Where the federated credential is in its lifecycle. One of `ACTIVE`, `DELETED`. |
 
 ### HmacKey
 
@@ -101,7 +101,7 @@ Attributes of `origincloud_iam_hmac_key`:
 | `id` | computed | The hmac key's full resource name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`: what an argument that refers to the hmac key takes. |
 | `name` | required | The key's resource name, `organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`. |
 | `rotated_from` | computed | The full name of the key this one replaced, when RotateHmacKey issued it: `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/hmacKeys/{hmac_key}`. |
-| `state` | computed | Where the key is in its lifecycle. |
+| `state` | computed | Where the key is in its lifecycle. One of `ACTIVE`, `DELETED`. |
 
 ### Permission
 
@@ -153,7 +153,7 @@ Arguments and attributes of `origincloud_iam_role`:
 | `organization` | required, replaces | The organization the role is in. |
 | `purge_time` | computed | When the deleted custom role is purged, 7 days after `delete_time`: until then UndeleteRole restores it. |
 | `role_id` | required, replaces | The role's id, the last segment of its name: a lowercase letter, then 2 to 63 lowercase letters, digits, `_`, `.` or `-`, such as `deployer` or `ci.read-only`. |
-| `state` | computed | Whether the role is deleted. |
+| `state` | computed | Whether the role is deleted. One of `ACTIVE`, `DELETED`. |
 | `update_time` | computed | When the custom role last changed: created, updated, deleted or undeleted. |
 
 ### RoleBinding
@@ -185,7 +185,7 @@ Arguments and attributes of `origincloud_iam_role_binding`:
 | `project` | optional, replaces | The id of the project the role binding is on. |
 | `resources` | optional | The full names of the resources the binding is limited to within its organization or project, such as `//secretmanager.origincloudapis.eu/projects/{project}/regions/{region}/secrets/{secret}`, in name order; at most 100. |
 | `role` | required, replaces | The full name of the role granted: a built-in role, `//iam.origincloudapis.eu/roles/{role}`, or a custom role of the organization, `//iam.origincloudapis.eu/organizations/{organization}/roles/{role}`, or of one of its projects, `//iam.origincloudapis.eu/projects/{project}/roles/{role}`. |
-| `state` | computed | Whether the binding grants its role yet. |
+| `state` | computed | Whether the binding grants its role yet. One of `ACTIVE`, `PENDING`. |
 
 ### ServiceAccount
 
@@ -216,7 +216,7 @@ Arguments and attributes of `origincloud_iam_service_account`:
 | `name` | computed | The service account's resource name. |
 | `organization` | optional, replaces | The id of the organization the service account is in. |
 | `project` | optional, replaces | The id of the project the service account is in. |
-| `state` | computed | Where the service account is in its lifecycle. |
+| `state` | computed | Where the service account is in its lifecycle. One of `ACTIVE`, `DELETED`. |
 | `type` | optional, computed, replaces | How the service account authenticates; `EXTERNAL` when the create leaves it unset. |
 
 ### ServiceAccountKey
@@ -230,14 +230,14 @@ Attributes of `origincloud_iam_service_account_key`:
 
 | Name | Mode | About |
 |---|---|---|
-| `algorithm` | computed | The algorithm the key signs with: `ES256`. |
+| `algorithm` | computed | The algorithm the key signs with: `ES256`. One of `ES256`. |
 | `create_time` | computed | When the key was created. |
 | `creator` | computed | The full name of who created the key: `//iam.origincloudapis.eu/users/{user}`, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, `//iam.origincloudapis.eu/serviceAgents/{service_agent}` for a platform service agent, or `//iam.origincloudapis.eu/services/{service}` for a change the platform made itself. |
 | `delete_time` | computed | When the key was deleted; unset while it is active. |
 | `id` | computed | The service account key's full resource name, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}/keys/{key}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}/keys/{key}`: what an argument that refers to the service account key takes. |
 | `last_use_time` | computed | When an assertion signed with the key was last exchanged; unset while none has been. |
 | `name` | required | The key's resource name. |
-| `state` | computed | Where the key is in its lifecycle. |
+| `state` | computed | Where the key is in its lifecycle. One of `ACTIVE`, `DELETED`. |
 
 ### User
 

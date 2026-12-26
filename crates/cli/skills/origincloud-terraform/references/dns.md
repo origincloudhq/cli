@@ -45,7 +45,7 @@ Arguments and attributes of `origincloud_dns_hosted_zone`:
 | `name` | computed | The zone's resource name. |
 | `name_servers` | computed | The name servers to delegate a public zone to at its registrar, as NS records of its name. |
 | `project` | required, replaces | The project the hosted zone is in. |
-| `state` | computed | Whether the zone is answered. |
+| `state` | computed | Whether the zone is answered. One of `PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `visibility` | required, replaces | Where the zone is answered. |
 

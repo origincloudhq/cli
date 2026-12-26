@@ -45,7 +45,7 @@ Arguments and attributes of `origincloud_kubernetes_cluster`:
 | `name` | computed | The cluster's resource name. |
 | `project` | required, replaces | The project the cluster is in. |
 | `region` | required, replaces | The region the cluster is in. |
-| `state` | computed | Where the cluster is in its lifecycle. |
+| `state` | computed | Where the cluster is in its lifecycle. One of `PROVISIONING`, `RUNNING`, `UPDATING`, `DELETING`, `FAILED`. |
 | `state_reason` | computed | Why the cluster is `FAILED`, why the change an `UPDATING` cluster is making was refused or takes long, or how far a `DELETING` cluster's delete has got; empty otherwise. |
 | `tags` | optional | Labels of your own, at most 50. |
 
@@ -82,7 +82,7 @@ Arguments and attributes of `origincloud_kubernetes_node_pool`:
 | `project` | required, replaces | The project the node pool is in. |
 | `region` | required, replaces | The region the node pool is in. |
 | `security_groups` | optional, computed, replaces | The security groups the nodes' network interfaces are in, by their full names, `//network.origincloudapis.eu/projects/{project}/regions/{region}/securityGroups/{security_group}`, in the cluster's project and region and in the subnet's VPC. |
-| `state` | computed | Where the node pool is in its lifecycle. |
+| `state` | computed | Where the node pool is in its lifecycle. One of `PROVISIONING`, `RUNNING`, `UPDATING`, `DELETING`, `FAILED`. |
 | `state_reason` | computed | Why the node pool is `FAILED`. |
 | `subnet` | required, replaces | The subnet the nodes' network interfaces are in, by its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`: one in the cluster's project and in the pool's `zone`. |
 | `tags` | optional | Labels of your own, at most 50. |

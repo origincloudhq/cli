@@ -109,7 +109,7 @@ Attributes of `origincloud_billing_credit`:
 | `name` | required | The credit's resource name, `organizations/{organization}/billingAccounts/{billing_account}/credits/{credit}`. |
 | `remaining_amount` | computed | `amount` less `used_amount`. |
 | `start_time` | computed | When the credit starts to pay usage. |
-| `state` | computed | Where the credit stands now. |
+| `state` | computed | Where the credit stands now. One of `SCHEDULED`, `ACTIVE`, `USED_UP`, `EXPIRED`, `REVOKED`. |
 | `used_amount` | computed | What the closed months have used of `amount`. |
 
 ### LegalAcceptance
@@ -129,7 +129,7 @@ Attributes of `origincloud_billing_legal_acceptance`:
 | `billing_address` | computed | The billing account's address at `accept_time`; unset for an account that had none. |
 | `id` | computed | The legal acceptance's full resource name, `//billing.origincloudapis.eu/organizations/{organization}/billingAccounts/{billing_account}/legalAcceptances/{legal_acceptance}`: what an argument that refers to the legal acceptance takes. |
 | `legal_document_version` | computed | The full name of the version accepted, `//billing.origincloudapis.eu/legalDocuments/{legal_document}/versions/{version}`. |
-| `method` | computed | How the acceptance came about. |
+| `method` | computed | How the acceptance came about. One of `SIGNUP`, `CHANGE`, `MIGRATION`. |
 | `name` | required | The acceptance's resource name. |
 | `organization_display_name` | computed | The legal entity that accepted, as it was at `accept_time`: the organization's name. |
 | `sha256` | computed | The SHA-256 of the text accepted: the version's `sha256`. |
@@ -164,7 +164,7 @@ Attributes of `origincloud_billing_legal_document_version`:
 
 | Name | Mode | About |
 |---|---|---|
-| `change_class` | computed | What the version changes. |
+| `change_class` | computed | What the version changes. One of `MATERIAL`, `NOTICE`, `EDITORIAL`. |
 | `change_summary` | computed | A plain-language summary of what changed, as the acceptance dialog and the announcement show it. |
 | `display_name` | computed | The version's title, such as `Terms of Service`. |
 | `effective_date` | computed | The day the version takes effect. |

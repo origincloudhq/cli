@@ -39,7 +39,7 @@ Arguments and attributes of `origincloud_resourcemanager_organization`:
 | `display_name` | required | The name the console shows, typically the company's name. |
 | `id` | computed | The organization's full resource name, `//resourcemanager.origincloudapis.eu/organizations/{organization}`: what an argument that refers to the organization takes. |
 | `name` | computed | The organization's resource name, `organizations/{organization}`. |
-| `state` | computed | Whether the organization may create resources. |
+| `state` | computed | Whether the organization may create resources. One of `PENDING_REVIEW`, `ACTIVE`, `REJECTED`. |
 
 ### Project
 

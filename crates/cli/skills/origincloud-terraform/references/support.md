@@ -26,7 +26,7 @@ Attributes of `origincloud_support_case`:
 | `id` | computed | The case's full resource name, `//support.origincloudapis.eu/organizations/{organization}/cases/{case}`: what an argument that refers to the case takes. |
 | `name` | required | The case's resource name, `organizations/{organization}/cases/{case}`. |
 | `project` | computed | The full name of the project the case is about, one of the organization's: `//resourcemanager.origincloudapis.eu/projects/{project}`. |
-| `state` | computed | Where the case stands. |
+| `state` | computed | Where the case stands. One of `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`. |
 | `subject` | computed | A one-line summary. |
 | `update_time` | computed | When the case last changed: a message added, or its state changed. |
 

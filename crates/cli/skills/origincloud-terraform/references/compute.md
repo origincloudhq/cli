@@ -42,7 +42,7 @@ Attributes of `origincloud_compute_instance_type`:
 |---|---|---|
 | `available` | computed | Whether an instance can be launched as, or changed to, the type now. |
 | `baseline_cpu_percent` | computed | The share of each vCPU, in percent, that an instance of the type may use on average: using exactly this much spends CPU credits as fast as it earns them. |
-| `cpu_allocation_mode` | computed | How the type's vCPUs are allocated. |
+| `cpu_allocation_mode` | computed | How the type's vCPUs are allocated. One of `DEDICATED`, `BURST`. |
 | `cpu_credits_per_hour` | computed | The CPU credits an instance of the type earns per hour, for all its vCPUs together, as a decimal string such as `24` or `4.2`. |
 | `display_name` | computed | The name the console shows. |
 | `id` | computed | The instance type's full resource name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`: what an argument that refers to the instance type takes. |
@@ -112,7 +112,7 @@ Arguments and attributes of `origincloud_compute_health_check`:
 | `port` | required | The port probed, 1 to 65535. |
 | `project` | required, replaces | The project the health check is in. |
 | `protocol` | optional, computed | How the service is probed. |
-| `state` | computed | Whether the service answers. |
+| `state` | computed | Whether the service answers. One of `HEALTHY`, `UNHEALTHY`, `NO_DATA`. |
 | `state_change_time` | computed | When the check came to `state`; empty while it is `NO_DATA`. |
 | `timeout` | optional | How long a probe waits for its answer, in whole seconds from 2 seconds to below `interval`. |
 | `unhealthy_threshold` | optional | Probes in a row that have to fail before the check is unhealthy, 2 to 10. |
@@ -138,17 +138,17 @@ Arguments and attributes of `origincloud_compute_image`:
 
 | Name | Mode | About |
 |---|---|---|
-| `architecture` | computed | The CPU architecture it boots on. |
+| `architecture` | computed | The CPU architecture it boots on. One of `X86_64`. |
 | `block_devices` | required, replaces | The image's disks, each created for an instance launched from it. |
 | `creator` | computed | The principal that created the image, by its full name on iam: `//iam.origincloudapis.eu/users/{user}`, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}`, `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`, or a platform service agent's or service's name when the platform did. |
 | `default_user` | optional, computed, replaces | The account an instance launched from the image logs in as, unless the launch names another: a POSIX user name of at most 32 lowercase letters, digits, underscores and hyphens, starting with a letter or an underscore, and not `root`. |
 | `description` | required | What the image holds, as you describe it. |
 | `id` | computed | The image's full resource name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/images/{image}`: what an argument that refers to the image takes. |
 | `name` | computed | The image's resource name. |
-| `platform` | computed | Its operating system family. |
+| `platform` | computed | Its operating system family. One of `LINUX_UNIX`. |
 | `project` | required, replaces | The project the image is in. |
 | `root_device` | required, replaces | The device name of the disk the image boots from: one of the `block_devices`' `device`. |
-| `state` | computed | Where it is in its lifecycle. |
+| `state` | computed | Where it is in its lifecycle. One of `AVAILABLE`, `DEPRECATED`, `OBSOLETE`, `PENDING`, `FAILED`. |
 | `state_reason` | computed | Why the image is `FAILED`; empty otherwise. |
 | `tags` | optional | Labels of your own, at most 50. |
 | `zone` | required, replaces | The zone the image is in. |
@@ -194,7 +194,7 @@ Arguments and attributes of `origincloud_compute_instance`:
 | `project` | required, replaces | The project the instance is in. |
 | `service_account` | optional, computed | The full name of the service account the instance runs as, `//iam.origincloudapis.eu/organizations/{organization}/serviceAccounts/{service_account}` or `//iam.origincloudapis.eu/projects/{project}/serviceAccounts/{service_account}`: a `WORKLOAD` service account of the instance's organization, or of one of its projects, that isn't deleted. |
 | `shutdown_behavior` | optional, computed | What happens when the instance's operating system shuts it down: it stops, or it is terminated. |
-| `state` | computed | Where the instance is in its lifecycle. |
+| `state` | computed | Where the instance is in its lifecycle. One of `INITIALIZING`, `PENDING`, `RUNNING`, `STOPPING`, `STOPPED`, `SHUTTING_DOWN`, `TERMINATED`, `FAILED`. |
 | `state_reason` | computed | Why the instance is `FAILED`, or why a `STOPPED` instance went down when the machine it ran on failed; empty otherwise. |
 | `tags` | optional, computed | Labels of your own, at most 50. |
 | `user_data` | optional, replaces, sensitive | Data cloud-init reads at the instance's first boot, served to it as its NoCloud `user-data`: at most 16 KiB (16384 bytes) once decoded, base64 in JSON. |
@@ -300,7 +300,7 @@ Attributes of `origincloud_compute_public_image`:
 
 | Name | Mode | About |
 |---|---|---|
-| `architecture` | computed | The CPU architecture it boots on. |
+| `architecture` | computed | The CPU architecture it boots on. One of `X86_64`. |
 | `block_devices` | computed | The image's disks, each created for an instance launched from it. |
 | `config_schema_version` | computed | The version of its image family's configuration schema the image implements: the `image_config` block a launch from it may carry is checked against this version, not against the family's newest. |
 | `default_user` | computed | The account an instance launched from the image logs in as, unless the launch names another. |
@@ -311,11 +311,11 @@ Attributes of `origincloud_compute_public_image`:
 | `image_family` | computed | The full name of the family the image belongs to, `//compute.origincloudapis.eu/imageFamilies/{image_family}`; empty for an image of none. |
 | `name` | required | The image's resource name, `zones/{zone}/images/{image}`. |
 | `obsolete_time` | computed | When `state` becomes `OBSOLETE` and new launches from it are refused: its deprecation plus the platform's retention period. |
-| `platform` | computed | Its operating system family. |
+| `platform` | computed | Its operating system family. One of `LINUX_UNIX`. |
 | `root_device` | computed | The device name of the disk the image boots from. |
 | `source_sha256` | computed | The SHA-256 of the file at `source_uri` as it was downloaded, before any conversion: 64 lowercase hex digits, comparable with the vendor's `SHA256SUMS`. |
 | `source_uri` | computed | The URL the image's disk file was downloaded from when the image was made. |
-| `state` | computed | Where it is in its lifecycle. |
+| `state` | computed | Where it is in its lifecycle. One of `AVAILABLE`, `DEPRECATED`, `OBSOLETE`, `PENDING`, `FAILED`. |
 
 ### VolumeAttachment
 
@@ -342,7 +342,7 @@ Arguments and attributes of `origincloud_compute_volume_attachment`:
 | `instance` | required, replaces | The instance the volume attachment is in. |
 | `name` | computed | The attachment's resource name. |
 | `project` | required, replaces | The project the volume attachment is in. |
-| `state` | computed | Where the attachment is. |
+| `state` | computed | Where the attachment is. One of `CREATING`, `ATTACHING`, `ATTACHED`, `DETACHING`, `RELEASING`, `RELEASE_ABANDONED`, `FAILED`. |
 | `volume` | required, replaces | The volume's full name, in the instance's project and zone. |
 | `zone` | required, replaces | The zone the volume attachment is in. |
 
