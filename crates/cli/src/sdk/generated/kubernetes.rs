@@ -79,10 +79,16 @@ pub enum Commands {
     CreateNodePool(CreateNodePoolArgs),
     #[command(
         name = "update-node-pool",
-        about = "Changes a node pool's Kubernetes version, its node count, its nodes' labels or its tags",
-        long_about = "Changes a node pool's Kubernetes version, its node count, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed, labelled or upgraded; the operation is done once it is `RUNNING` again, with every node registered in the cluster, or failed once it is `FAILED`.\n\nWhen a node can't be launched, for a quota or for missing capacity, or a new one fails, the operation fails with `FAILED_PRECONDITION`. The node pool stays `UPDATING` and keeps its nodes, `stateReason` names the cause, and the launch is tried again after a minute, then after longer each time, up to 15 minutes. Lower `--node-count` to the nodes it has to stop asking for more.\n\nA new `--kubernetes-version` upgrades the nodes one by one: a node of the new version is launched beyond the node count, and once it is ready in the cluster, one old node is drained and its instance deleted. When a drain takes longer than 15 minutes, a new node isn't ready in time or can't be launched, the upgrade pauses: the operation fails with `FAILED_PRECONDITION`, the node pool stays `UPDATING`, `stateReason` says what holds it up, and no further node is replaced. It goes on by itself once the cause is resolved. An upgrade can't be undone."
+        about = "Changes a node pool's Kubernetes version, its node count, its autoscaling, its nodes' labels or its tags",
+        long_about = "Changes a node pool's Kubernetes version, its node count, its autoscaling, its nodes' labels or its tags. Needs `kubernetes.node_pool.update` on the node pool. The node pool is `UPDATING` while its nodes are added, removed, labelled or upgraded; the operation is done once it is `RUNNING` again, with every node registered in the cluster, or failed once it is `FAILED`.\n\nWhen a node can't be launched, for a quota or for missing capacity, or a new one fails, the operation fails with `FAILED_PRECONDITION`. The node pool stays `UPDATING` and keeps its nodes, `stateReason` names the cause, and the launch is tried again after a minute, then after longer each time, up to 15 minutes. Lower `--node-count`, or the maximum of its `--autoscaling` when that is on, to the nodes it has to stop asking for more.\n\nA new `--kubernetes-version` upgrades the nodes one by one: a node of the new version is launched beyond the node count, and once it is ready in the cluster, one old node is drained and its instance deleted. When a drain takes longer than 15 minutes, a new node isn't ready in time or can't be launched, the upgrade pauses: the operation fails with `FAILED_PRECONDITION`, the node pool stays `UPDATING`, `stateReason` says what holds it up, and no further node is replaced. It goes on by itself once the cause is resolved. An upgrade can't be undone."
     )]
     UpdateNodePool(UpdateNodePoolArgs),
+    #[command(
+        name = "resize-node-pool",
+        about = "Changes the node count of a node pool whose `autoscaling` is on",
+        long_about = "Changes the node count of a node pool whose `autoscaling` is on. This is the cluster autoscaler's method: to change the count yourself, change the minimum or the maximum with `UpdateNodePool`, or turn autoscaling off. Needs `kubernetes.node_pool.resize` on the node pool.\n\nIt is refused with `FAILED_PRECONDITION`, and changes nothing, when autoscaling is off, when the node pool's count isn't `--expected-node-count`, and when `--node-count` is outside the minimum and the maximum. Lowering the count only gives up nodes that aren't launched yet: a count below the nodes the pool has launched is refused the same way, so this never removes a node.\n\nThe operation is done once the node pool is `RUNNING` with its new count, or failed once it is `FAILED`, or with `FAILED_PRECONDITION` when a node can't be launched, as an update's."
+    )]
+    ResizeNodePool(ResizeNodePoolArgs),
     #[command(
         name = "delete-node-pool",
         about = "Deletes a node pool and its nodes' instances, for good",
@@ -135,6 +141,7 @@ pub async fn run(
         Commands::ListNodePools(args) => list_node_pools(ctx, args).await,
         Commands::CreateNodePool(args) => create_node_pool(ctx, args).await,
         Commands::UpdateNodePool(args) => update_node_pool(ctx, args).await,
+        Commands::ResizeNodePool(args) => resize_node_pool(ctx, args).await,
         Commands::DeleteNodePool(args) => delete_node_pool(ctx, args).await,
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
@@ -946,10 +953,15 @@ pub struct CreateNodePoolArgs {
     /// Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.
     #[arg(long = "instance-type", value_name = "NAME")]
     pub instance_type: String,
-    /// How many nodes the pool keeps. 0 keeps the pool without nodes.
-    /// Lowering it removes nodes; raising it launches more.
+    /// How many nodes the pool keeps. 0, or left out, keeps the pool without
+    /// nodes. Lowering it removes nodes; raising it launches more.
+    ///
+    /// While `--autoscaling` is on, the count is the autoscaler's. It may be left
+    /// out at creation, and one outside the minimum and the maximum is moved to
+    /// the nearest of them. An update whose mask names it is refused with
+    /// `FAILED_PRECONDITION`; one with the mask `*` leaves it as it is.
     #[arg(long = "node-count")]
-    pub node_count: i32,
+    pub node_count: Option<i32>,
     /// The subnet the nodes' network interfaces are in, by its full name,
     /// `//network.origincloudapis.eu/projects/{project}/zones/{zone}/subnets/{subnet}`:
     /// one in the cluster's project and in the pool's `--zone`.
@@ -1023,6 +1035,33 @@ pub struct CreateNodePoolArgs {
     /// they are upgraded to.
     #[arg(long = "kubernetes-version")]
     pub kubernetes_version: Option<String>,
+    #[arg(
+        long = "autoscaling",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\nA value with a comma in it goes through `--autoscaling-json` too.",
+        help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; sent whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_node_pool_autoscaling(
+            text,
+            "--autoscaling-json"
+        ),
+        conflicts_with = "autoscaling_json"
+    )]
+    pub autoscaling: Option<
+        Keyed<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>,
+    >,
+    #[arg(
+        long = "autoscaling-json",
+        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. Instead of `--autoscaling`.",
+        help = "Autoscaling as JSON; sent whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>(
+            text,
+            "origincloud.kubernetes.v1beta1.NodePool.Autoscaling"
+        )
+    )]
+    pub autoscaling_json: Option<
+        JsonArg<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>,
+    >,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of creating a second node pool. One is generated when not given.
     #[arg(long = "request-id")]
@@ -1086,10 +1125,14 @@ async fn create_node_pool(
             items
         }
     };
+    let autoscaling = match args.autoscaling_json {
+        Some(json) => Some(json.0),
+        None => args.autoscaling.map(|keyed| { keyed.value }),
+    };
     let node_pool = ::origincloud_kubernetes::v1beta1::NodePool {
         zone,
         instance_type,
-        node_count: args.node_count,
+        node_count: args.node_count.unwrap_or_default(),
         subnet,
         security_groups,
         boot_volume_size_gib: args.boot_volume_size_gib.unwrap_or_default(),
@@ -1097,6 +1140,7 @@ async fn create_node_pool(
         node_taints,
         tags: tags(&args.tag),
         kubernetes_version: args.kubernetes_version.clone().unwrap_or_default(),
+        autoscaling,
         ..::core::default::Default::default()
     };
     let request = ::origincloud_kubernetes::v1beta1::CreateNodePoolRequest {
@@ -1140,7 +1184,10 @@ async fn call_create_node_pool(
             "no_node_labels",
             "tag",
             "no_tags",
-            "kubernetes_version"]
+            "kubernetes_version",
+            "autoscaling",
+            "autoscaling_json",
+            "no_autoscaling"]
         )
     )
 )]
@@ -1159,8 +1206,13 @@ pub struct UpdateNodePoolArgs {
     /// Its id, completed with `--project` and `--region` and `--cluster`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`.
     #[arg(long = "node-pool", value_name = "NODE_POOL")]
     pub node_pool: String,
-    /// How many nodes the pool keeps. 0 keeps the pool without nodes.
-    /// Lowering it removes nodes; raising it launches more.
+    /// How many nodes the pool keeps. 0, or left out, keeps the pool without
+    /// nodes. Lowering it removes nodes; raising it launches more.
+    ///
+    /// While `--autoscaling` is on, the count is the autoscaler's. It may be left
+    /// out at creation, and one outside the minimum and the maximum is moved to
+    /// the nearest of them. An update whose mask names it is refused with
+    /// `FAILED_PRECONDITION`; one with the mask `*` leaves it as it is.
     ///
     /// Left as it is when not given.
     #[arg(long = "node-count")]
@@ -1204,6 +1256,40 @@ pub struct UpdateNodePoolArgs {
     /// The nodes are replaced and can't go back to the earlier version. Setting it needs `--yes`.
     #[arg(long = "kubernetes-version")]
     pub kubernetes_version: Option<String>,
+    #[arg(
+        long = "autoscaling",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\nA value with a comma in it goes through `--autoscaling-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
+        help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; replaced whole",
+        value_name = "KEY=VALUE,...",
+        value_parser = |text:&str|parse_node_pool_autoscaling(
+            text,
+            "--autoscaling-json"
+        ),
+        conflicts_with = "autoscaling_json"
+    )]
+    pub autoscaling: Option<
+        Keyed<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>,
+    >,
+    #[arg(
+        long = "autoscaling-json",
+        long_help = "As the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth. Instead of `--autoscaling`.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
+        help = "Autoscaling as JSON; replaced whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>(
+            text,
+            "origincloud.kubernetes.v1beta1.NodePool.Autoscaling"
+        )
+    )]
+    pub autoscaling_json: Option<
+        JsonArg<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>,
+    >,
+    /// Remove its autoscaling.
+    #[arg(
+        long = "no-autoscaling",
+        conflicts_with_all = ["autoscaling_json",
+        "autoscaling"]
+    )]
+    pub no_autoscaling: bool,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the node pool again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -1271,6 +1357,35 @@ async fn update_node_pool(
     if let Some(value) = args.kubernetes_version.clone() {
         node_pool.kubernetes_version = value;
         paths.push("kubernetes_version".to_owned());
+    }
+    if args.no_autoscaling || args.autoscaling.is_some()
+        || args.autoscaling_json.is_some()
+    {
+        let value = match args.autoscaling_json {
+            Some(json) => {
+                notice_reset(
+                    "--autoscaling-json",
+                    "autoscaling",
+                    &["min_node_count", "max_node_count"],
+                    &json.1,
+                );
+                Some(json.0)
+            }
+            None => {
+                args.autoscaling
+                    .map(|keyed| {
+                        notice_reset(
+                            "--autoscaling",
+                            "autoscaling",
+                            &["min_node_count", "max_node_count"],
+                            &keyed.given,
+                        );
+                        keyed.value
+                    })
+            }
+        };
+        node_pool.autoscaling = value;
+        paths.push("autoscaling".to_owned());
     }
     let request = ::origincloud_kubernetes::v1beta1::UpdateNodePoolRequest {
         node_pool: Some(node_pool),
@@ -1341,6 +1456,103 @@ async fn call_update_node_pool_confirmed(
 > {
     ::origincloud_kubernetes::v1beta1::NodePoolClient::new(client.sdk())
         .update_node_pool(request)
+        .await
+}
+/// The flags of `resize-node-pool`.
+#[derive(clap::Args, Debug)]
+pub struct ResizeNodePoolArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The cluster: its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}`. Needed unless `--node-pool` is given a whole name, which has it.
+    #[arg(long = "cluster", value_name = "CLUSTER")]
+    pub cluster: Option<String>,
+    /// The node pool to resize.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--cluster`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`.
+    #[arg(long = "node-pool", value_name = "NODE_POOL")]
+    pub node_pool: String,
+    /// The node count to give the pool, within its autoscaling's minimum and
+    /// maximum.
+    #[arg(long = "node-count")]
+    pub node_count: i32,
+    /// The node count the pool has now, as you last read it. If it has another,
+    /// someone else changed it: the request is refused with
+    /// `FAILED_PRECONDITION`. Read the node pool again and decide anew.
+    #[arg(long = "expected-node-count")]
+    pub expected_node_count: i32,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of resizing the node pool again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn resize_node_pool(
+    ctx: &Context<'_>,
+    args: ResizeNodePoolArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("cluster", args.cluster.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/clusters/{cluster}",
+            &["kubernetes"],
+            "cluster",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}",
+            ],
+            &["kubernetes"],
+            "node-pool",
+            Some(args.node_pool.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}",
+            ],
+            &["kubernetes"],
+            "node-pool",
+            args.node_pool.as_str(),
+        )?;
+    let request = ::origincloud_kubernetes::v1beta1::ResizeNodePoolRequest {
+        name,
+        node_count: args.node_count,
+        expected_node_count: args.expected_node_count,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_resize_node_pool(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.kubernetes.v1beta1.NodePool")
+}
+async fn call_resize_node_pool(
+    client: &ReadClient,
+    request: ::origincloud_kubernetes::v1beta1::ResizeNodePoolRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_kubernetes::v1beta1::NodePool>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_kubernetes::v1beta1::NodePoolClient::new(client.sdk())
+        .resize_node_pool(request)
         .await
 }
 /// The flags of `delete-node-pool`.
@@ -1592,6 +1804,44 @@ async fn call_wait_operation(
         .wait_operation(request)
         .await
 }
+/// A `::origincloud_kubernetes::v1beta1::node_pool::Autoscaling` from its `KEY=VALUE,...` form; a key that is a field only the
+/// JSON form sets says so, naming `json_flag`.
+fn parse_node_pool_autoscaling(
+    text: &str,
+    json_flag: &str,
+) -> ::core::result::Result<
+    Keyed<::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>,
+    String,
+> {
+    let pairs = key_values(text)?;
+    let mut out = <::origincloud_kubernetes::v1beta1::node_pool::Autoscaling>::default();
+    for (key, value) in &pairs {
+        let value = value.as_str();
+        match key.as_str() {
+            "min_node_count" => {
+                out.min_node_count = key_scalar::<i32>("min_node_count", value)?;
+            }
+            "max_node_count" => {
+                out.max_node_count = key_scalar::<i32>("max_node_count", value)?;
+            }
+            other => {
+                return Err(
+                    unknown_key(
+                        other,
+                        &["min_node_count", "max_node_count"],
+                        &[],
+                        json_flag,
+                    ),
+                );
+            }
+        }
+    }
+    required_keys(&pairs, &["max_node_count"])?;
+    Ok(Keyed {
+        value: out,
+        given: pairs.into_iter().map(|(key, _)| key).collect(),
+    })
+}
 /// A `::origincloud_kubernetes::v1beta1::NodeTaint` from its `KEY=VALUE,...` form; a key that is a field only the
 /// JSON form sets says so, naming `json_flag`.
 fn parse_node_taint(
@@ -1636,5 +1886,6 @@ fn parse_node_taint(
 }
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    json_arg, key_enum, key_values, required_keys, unknown_key, JsonArg, Keyed,
+    json_arg, key_enum, key_scalar, key_values, notice_reset, required_keys, unknown_key,
+    JsonArg, Keyed,
 };
