@@ -90,6 +90,12 @@ pub enum Commands {
     )]
     ResizeNodePool(ResizeNodePoolArgs),
     #[command(
+        name = "remove-nodes",
+        about = "Removes the nodes you name from a node pool, and lowers its `nodeCount` by them: no node is launched in their place",
+        long_about = "Removes the nodes you name from a node pool, and lowers its `nodeCount` by them: no node is launched in their place. Needs `kubernetes.node_pool.remove_nodes` on the node pool. To lower the count without choosing the nodes, update `nodeCount` instead.\n\nEach node is drained as in any scale-down, and its instance deleted. The node pool is `UPDATING` meanwhile; the operation is done once it is `RUNNING` again with the nodes gone, or failed once it is `FAILED`, or with `FAILED_PRECONDITION` when a node can't be launched, as an update's. Nodes that are being removed already aren't counted again. Nor is one whose instance is already being deleted, or was, for another reason: if it failed, didn't join the cluster, or was deleted outside the node pool, it is still replaced and the count stays. A removal can't be undone; raising the count launches new nodes.\n\nAn instance that isn't a node of the node pool is refused with `BAD_REQUEST`, and none of the nodes is removed. While the node pool is `DELETING` or `FAILED`, or its nodes are being upgraded, the request is refused with `FAILED_PRECONDITION`, and so is one that would leave an autoscaled node pool fewer nodes than its minimum."
+    )]
+    RemoveNodes(RemoveNodesArgs),
+    #[command(
         name = "delete-node-pool",
         about = "Deletes a node pool and its nodes' instances, for good",
         long_about = "Deletes a node pool and its nodes' instances, for good. Needs `kubernetes.node_pool.delete` on the node pool. The node pool is `DELETING` at once; the operation is done once it is gone, after which reading it answers `NOT_FOUND`."
@@ -142,6 +148,7 @@ pub async fn run(
         Commands::CreateNodePool(args) => create_node_pool(ctx, args).await,
         Commands::UpdateNodePool(args) => update_node_pool(ctx, args).await,
         Commands::ResizeNodePool(args) => resize_node_pool(ctx, args).await,
+        Commands::RemoveNodes(args) => remove_nodes(ctx, args).await,
         Commands::DeleteNodePool(args) => delete_node_pool(ctx, args).await,
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
@@ -1037,7 +1044,7 @@ pub struct CreateNodePoolArgs {
     pub kubernetes_version: Option<String>,
     #[arg(
         long = "autoscaling",
-        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\nA value with a comma in it goes through `--autoscaling-json` too.",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.",
         help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_node_pool_autoscaling(
@@ -1258,7 +1265,7 @@ pub struct UpdateNodePoolArgs {
     pub kubernetes_version: Option<String>,
     #[arg(
         long = "autoscaling",
-        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\nA value with a comma in it goes through `--autoscaling-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
         help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; replaced whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_node_pool_autoscaling(
@@ -1366,7 +1373,12 @@ async fn update_node_pool(
                 notice_reset(
                     "--autoscaling-json",
                     "autoscaling",
-                    &["min_node_count", "max_node_count"],
+                    &[
+                        "min_node_count",
+                        "max_node_count",
+                        "scale_down_unneeded_duration",
+                        "scale_down_utilization_threshold_percent",
+                    ],
                     &json.1,
                 );
                 Some(json.0)
@@ -1377,7 +1389,12 @@ async fn update_node_pool(
                         notice_reset(
                             "--autoscaling",
                             "autoscaling",
-                            &["min_node_count", "max_node_count"],
+                            &[
+                                "min_node_count",
+                                "max_node_count",
+                                "scale_down_unneeded_duration",
+                                "scale_down_utilization_threshold_percent",
+                            ],
                             &keyed.given,
                         );
                         keyed.value
@@ -1553,6 +1570,115 @@ async fn call_resize_node_pool(
 > {
     ::origincloud_kubernetes::v1beta1::NodePoolClient::new(client.sdk())
         .resize_node_pool(request)
+        .await
+}
+/// The flags of `remove-nodes`.
+#[derive(clap::Args, Debug)]
+pub struct RemoveNodesArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The region, such as `eu-central1`. `ORIGINCLOUD_REGION`, else the profile's `region`, else the region of the default zone (`ORIGINCLOUD_ZONE` or `default-zone`), when not given.
+    #[arg(long = "region", value_name = "REGION")]
+    pub region: Option<String>,
+    /// The cluster: its id, completed with `--project` and `--region`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}`. Needed unless `--node-pool` is given a whole name, which has it.
+    #[arg(long = "cluster", value_name = "CLUSTER")]
+    pub cluster: Option<String>,
+    /// The node pool to remove nodes from.
+    ///
+    /// Its id, completed with `--project` and `--region` and `--cluster`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`.
+    #[arg(long = "node-pool", value_name = "NODE_POOL")]
+    pub node_pool: String,
+    /// The instances of the nodes to remove, at least one, each by its full
+    /// name,
+    /// `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`.
+    /// A node's `spec.providerID` in the cluster is
+    /// `origincloud://projects/{project}/zones/{zone}/instances/{instance}`.
+    ///
+    /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`. A resource of another scope takes its full name.
+    ///
+    /// Repeat for more.
+    #[arg(long = "instance", required = true, value_name = "NAME")]
+    pub instance: Vec<String>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of removing nodes again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn remove_nodes(
+    ctx: &Context<'_>,
+    args: RemoveNodesArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("region", args.region.as_deref()),
+                ("cluster", args.cluster.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/regions/{region}/clusters/{cluster}",
+            &["kubernetes"],
+            "cluster",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}",
+            ],
+            &["kubernetes"],
+            "node-pool",
+            Some(args.node_pool.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}",
+            ],
+            &["kubernetes"],
+            "node-pool",
+            args.node_pool.as_str(),
+        )?;
+    let instances = args
+        .instance
+        .iter()
+        .map(|v| reference(
+            &names,
+            &["projects/{project}/zones/{zone}/instances/{instance}"],
+            &["compute"],
+            "--instance",
+            v.as_str(),
+        ))
+        .collect::<anyhow::Result<Vec<String>>>()?;
+    let request = ::origincloud_kubernetes::v1beta1::RemoveNodesRequest {
+        name,
+        instances,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_remove_nodes(&client, request).await.map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.kubernetes.v1beta1.NodePool")
+}
+async fn call_remove_nodes(
+    client: &ReadClient,
+    request: ::origincloud_kubernetes::v1beta1::RemoveNodesRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_kubernetes::v1beta1::NodePool>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_kubernetes::v1beta1::NodePoolClient::new(client.sdk())
+        .remove_nodes(request)
         .await
 }
 /// The flags of `delete-node-pool`.
@@ -1824,11 +1950,26 @@ fn parse_node_pool_autoscaling(
             "max_node_count" => {
                 out.max_node_count = key_scalar::<i32>("max_node_count", value)?;
             }
+            "scale_down_unneeded_duration" => {
+                out.scale_down_unneeded_duration = Some(
+                    key_duration("scale_down_unneeded_duration", value)?,
+                );
+            }
+            "scale_down_utilization_threshold_percent" => {
+                out.scale_down_utilization_threshold_percent = Some(
+                    key_scalar::<i32>("scale_down_utilization_threshold_percent", value)?,
+                );
+            }
             other => {
                 return Err(
                     unknown_key(
                         other,
-                        &["min_node_count", "max_node_count"],
+                        &[
+                            "min_node_count",
+                            "max_node_count",
+                            "scale_down_unneeded_duration",
+                            "scale_down_utilization_threshold_percent",
+                        ],
                         &[],
                         json_flag,
                     ),
@@ -1886,6 +2027,6 @@ fn parse_node_taint(
 }
 #[allow(unused_imports)]
 use crate::sdk::runtime::{
-    json_arg, key_enum, key_scalar, key_values, notice_reset, required_keys, unknown_key,
-    JsonArg, Keyed,
+    json_arg, key_duration, key_enum, key_scalar, key_values, notice_reset,
+    required_keys, unknown_key, JsonArg, Keyed,
 };
