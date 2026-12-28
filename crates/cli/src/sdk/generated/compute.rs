@@ -2312,6 +2312,12 @@ pub struct LaunchInstanceArgs {
     /// Its id, completed with `--project`, or its full name, `//compute.origincloudapis.eu/projects/{project}/launchTemplates/{launch_template}`. A resource of another scope takes its full name.
     #[arg(long = "launch-template", value_name = "NAME")]
     pub launch_template: Option<String>,
+    /// The full name of the resource the instance is launched for, in the
+    /// instance's region. Only an Origin Cloud service sets it, for a resource
+    /// of its own such as a database; from anyone else it is refused with
+    /// `INVALID_ARGUMENT`. The instance shows it as its `--owner`.
+    #[arg(long = "owner")]
+    pub owner: Option<String>,
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
     #[arg(long = "no-wait")]
     pub no_wait: bool,
@@ -2533,6 +2539,7 @@ async fn launch_instance(
         launch_template_data,
         request_id: args.request_id.clone().unwrap_or_default(),
         launch_template,
+        owner: args.owner.clone().unwrap_or_default(),
     };
     let client = ctx.client()?;
     let response = call_launch_instance(&client, request).await.map_err(api_error)?;
