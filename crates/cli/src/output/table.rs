@@ -475,14 +475,31 @@ batch-7                 STARTING   c1.xlarge                      30s ago
     fn without_a_view_the_columns_are_the_definitions_fields_that_fit() {
         let printed = render(instances(), Some(INSTANCE), &[], false, None);
         // The definitions' order, `state` moved up and `createTime` last;
-        // the creator and the tags left out.
-        assert_eq!(
-            printed.lines().next().unwrap(),
-            "NAME      ORIGIN:NAME   STATE      INSTANCE TYPE   IMAGE   IMAGE FAMILY   KEY PAIR   \
-             LOGIN USER   \
-             NETWORK INTERFACES   STATE REASON   SERVICE ACCOUNT   LAUNCH TEMPLATE   SHUTDOWN BEHAVIOR   PLACEMENT GROUP   \
-             IMAGE CONFIG SCHEMA VERSION   SERIAL CONSOLE ENABLED   CREATE TIME"
+        // the creator and the tags left out. Fields the API adds to an
+        // instance join the middle, so only the order is pinned there.
+        let header = printed.lines().next().unwrap();
+        assert!(
+            header.starts_with(
+                "NAME      ORIGIN:NAME   STATE      INSTANCE TYPE   IMAGE   IMAGE FAMILY   KEY PAIR   \
+                 LOGIN USER   NETWORK INTERFACES   STATE REASON   "
+            ),
+            "{header}"
         );
+        assert!(header.ends_with("   CREATE TIME"), "{header}");
+        let at = |column: &str| {
+            header
+                .find(column)
+                .unwrap_or_else(|| panic!("{column}: {header}"))
+        };
+        assert!(at("SERVICE ACCOUNT") < at("LAUNCH TEMPLATE"), "{header}");
+        assert!(at("LAUNCH TEMPLATE") < at("SHUTDOWN BEHAVIOR"), "{header}");
+        assert!(at("SHUTDOWN BEHAVIOR") < at("PLACEMENT GROUP"), "{header}");
+        assert!(
+            at("PLACEMENT GROUP") < at("IMAGE CONFIG SCHEMA VERSION"),
+            "{header}"
+        );
+        assert!(!header.contains("CREATOR"), "{header}");
+        assert!(!header.contains("TAGS"), "{header}");
     }
 
     #[test]
