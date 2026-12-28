@@ -11,10 +11,10 @@ description: >-
   role bindings, projects or billing data through an SDK.
 license: Apache-2.0
 metadata:
-  api-revision: "9fb31124ebbd24bf03320d37a591ec418cb76543"
-  sdk-go-version: "0.151.0"
-  sdk-rust-version: "0.160.0"
-  sdk-typescript-version: "0.154.0"
+  api-revision: "59d0bae83a5646b4fe3c7a09e59cd8eb8a816696"
+  sdk-go-version: "0.156.0"
+  sdk-rust-version: "0.165.0"
+  sdk-typescript-version: "0.159.0"
 ---
 # Origin Cloud with the SDKs
 
@@ -212,7 +212,7 @@ file.
 | Service | Reference | Resources |
 |---|---|---|
 | billing | [references/billing.md](references/billing.md) | billingAccounts, projectBillingInfos, billingCountries, credits, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
-| compute | [references/compute.md](references/compute.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
+| compute | [references/compute.md](references/compute.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, instanceSerialOutputs, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
 | iam | [references/iam.md](references/iam.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
 | kms | [references/kms.md](references/kms.md) | grants, keys, publicKeys |
