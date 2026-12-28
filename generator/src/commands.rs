@@ -326,7 +326,9 @@ pub fn generate(
     let mut skipped = Vec::new();
     for s in &services {
         for method in s.methods() {
-            if policy.no_command(service, method.name()) {
+            if policy.no_command(service, method.name())
+                || policy.written_by_hand(service, method.name())
+            {
                 continue;
             }
             match command(&cx, &method) {

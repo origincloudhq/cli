@@ -255,6 +255,18 @@ impl Recording {
         self.run_with("pvs", args, &env).await
     }
 
+    /// Starts `origin {group}` with `args` against the server and no format
+    /// chosen, its output piped, for a command that runs until stopped.
+    pub fn spawn(&self, group: &str, args: &[&str]) -> std::process::Child {
+        let mut command = self.command(group, args, &[]);
+        command
+            .env_remove("ORIGINCLOUD_OUTPUT_FORMAT")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("origin runs")
+    }
+
     pub fn requests(&self) -> Vec<Received> {
         self.received.lock().unwrap().clone()
     }

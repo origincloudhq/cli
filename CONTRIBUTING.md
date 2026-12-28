@@ -216,9 +216,13 @@ renders the far end of a VPN connection from four reads; `origin kubernetes
 get-credentials` and `get-token`, in `src/sdk/cluster_access/`, sign `kubectl`
 in to a cluster, the latter with the STS's OAuth token exchange, which isn't
 in the API definitions): the generator gives
-the group's `Commands` a variant for it, and `run` calls its handler. The
-coverage test checks that each is a command of its group and says why it has no
-method. A secret the API returns once, in the result of an operation (the
+the group's `Commands` a variant for it, and `run` calls its handler. A method
+whose answer the generator can't present names itself in the entry's `method`,
+and its command is that one instead of a generated one (`origin compute
+get-instance-serial-output`, in `src/sdk/serial_output/`, writes a guest's
+output as bytes, escaped for a terminal, and follows it). The coverage test
+checks that each is a command of its group and says why it is written by
+hand. A secret the API returns once, in the result of an operation (the
 preshared key of `CreateVpnConnection` and `RotateVpnConnectionKey`), is a
 `shown_once` entry like a generated private key, with `when_empty` for the
 answer to a repeated request, which has none.
