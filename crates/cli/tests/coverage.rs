@@ -57,11 +57,14 @@ struct Table {
     view: Vec<View>,
 }
 
-/// A command of a generated group that no method stands behind.
+/// A command of a generated group that is written by hand.
 #[derive(Deserialize)]
 struct ExtraCommand {
     service: String,
     name: String,
+    /// The method it is the command of, when one stands behind it.
+    #[serde(default)]
+    method: Option<String>,
     why: String,
 }
 
@@ -374,6 +377,16 @@ fn every_table_entry_names_a_method_and_a_field() {
             e.service
         );
         assert!(!e.why.trim().is_empty(), "{} says no why", e.name);
+        if let Some(method) = &e.method {
+            assert!(
+                methods.iter().any(|(s, m)| *s == e.service
+                    && m.name() == method
+                    && method.to_kebab_case() == e.name),
+                "commands.toml's extra_command {} isn't named after a method {method} of {}",
+                e.name,
+                e.service
+            );
+        }
         assert!(
             group(&e.service).find_subcommand(&e.name).is_some(),
             "commands.toml's extra_command {} isn't a command of origin {}",
@@ -573,12 +586,16 @@ fn signature<'a>(code: &'a str, name: &str) -> &'a str {
 fn deletes_and_one_way_changes_need_the_confirmed_client() {
     let table = table();
     let mut checked = 0;
-    // A method the table leaves without a command has no wrapper to check.
+    // A method the table leaves without a command has no wrapper to check,
+    // nor has one whose command is written by hand.
     let commanded = rpcs().into_iter().filter(|rpc| {
         !table
             .no_command
             .iter()
             .any(|n| n.service == rpc.service && n.method == rpc.method)
+            && !table.extra_command.iter().any(|e| {
+                e.service == rpc.service && e.method.as_deref() == Some(rpc.method.as_str())
+            })
     });
     for rpc in commanded {
         for (name, _) in &rpc.commands {

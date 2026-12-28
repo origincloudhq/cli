@@ -606,6 +606,19 @@ every method of the API, with the API's own descriptions as help:
   says that the instance must be stopped when the API refuses with
   `FAILED_PRECONDITION`. User data is never printed in an error, and the CLI
   has no debug output that includes request bodies.
+- **Serial output.** `origin compute get-instance-serial-output --instance i-1`
+  prints what the guest wrote to its serial console (boot, kernel,
+  cloud-init), to see why an instance doesn't boot without logging in to it:
+  the last 64 KiB of the current recording, or of the last one of a stopped
+  instance, unless `--recording`, `--offset` and `--max-bytes` say otherwise.
+  `--follow` (`-f`) goes on printing what is written, into the next
+  recordings, within the limit of 60 requests a minute per instance, until
+  Ctrl-C (exit status 130). What a guest prints is untrusted: control
+  characters and escape sequences are printed as escapes, such as `\x1b[0m`,
+  and `--raw` writes the bytes unchanged instead. `-o json` prints the
+  answer's fields, `contents` in base64 (with `--follow`, a line for each
+  answer that brings output). Output that was dropped before it was read is
+  noted on standard error.
 - **Other flags.** Each other field of the request, and of the volume or
   snapshot it carries, is the flag of its name in kebab case: `size_gib` is
   `--size-gib`. Output-only fields aren't flags, and neither is a field the

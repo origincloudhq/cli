@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::consistency;
-use crate::config::ClientProfile;
+use crate::config::{ClientProfile, OutputFormat};
 use crate::confirm::Confirmed;
 use crate::handler::tag_args::TagArg;
 use crate::identity::{is_resource_id, RESOURCE_ID_RULE};
@@ -77,6 +77,11 @@ impl<'a> Context<'a> {
             group,
             endpoint,
         })
+    }
+
+    /// The format in effect for this invocation.
+    pub fn output_format(&self) -> OutputFormat {
+        crate::output::format_for_stdout(self.profile.output_format)
     }
 
     /// [`ClientProfile::identity_flags`] of this invocation, as text a

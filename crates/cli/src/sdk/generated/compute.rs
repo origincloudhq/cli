@@ -156,12 +156,6 @@ pub enum Commands {
     )]
     GetInstanceUserData(GetInstanceUserDataArgs),
     #[command(
-        name = "get-instance-serial-output",
-        about = "Returns a piece of what an instance's guest wrote to its first serial port, `ttyS0`: the boot loader's, the kernel's and cloud-init's output, and anything else the guest prints there",
-        long_about = "Returns a piece of what an instance's guest wrote to its first serial port, `ttyS0`: the boot loader's, the kernel's and cloud-init's output, and anything else the guest prints there. It is recorded whether or not anyone reads it, from the moment the instance starts.\n\nEach start of the instance begins a new recording, and so does a move to another host. A reboot from inside the guest doesn't. The current recording is kept while the instance runs, and the one before it for 24 hours after it ended; the last 768 KiB to 1 MiB of each are kept, older output drops out. A stopped instance's last recording stays readable for 24 hours. A terminated instance's output can't be read.\n\nTo follow the output, ask again with `--offset` set to the answer's `nextOffset` and the same `--recording`. Once the recording has an `endTime` and nothing is left to read, ask without a recording to see the next one.\n\nWhat a guest prints is the guest's: it can hold passwords and keys, and terminal control sequences. Needs `compute.instance.get_serial_output` on the instance, which no viewer role holds. At most 60 requests a minute per instance; more are refused with `RESOURCE_EXHAUSTED`, HTTP 429 and the reason `RATE_LIMITED`, saying how long to wait. If the instance's host doesn't answer, the call fails with `SERVICE_UNAVAILABLE`, retryable, never with empty contents."
-    )]
-    GetInstanceSerialOutput(GetInstanceSerialOutputArgs),
-    #[command(
         name = "set-instance-user-data",
         about = "Replaces an instance's user data, or removes it when `--user-data` is empty",
         long_about = "Replaces an instance's user data, or removes it when `--user-data` is empty. Only a `STOPPED` instance's user data changes; any other state is refused with `FAILED_PRECONDITION`. The guest is served the new user data from its next start, but cloud-init runs most of it, such as a script, `packages` and `runcmd`, only once per instance, at its first boot. Needs `compute.instance.set_user_data` on the instance and, for an instance that runs as a service account, `iam.service_account.act_as` on the service account as well: user data runs as root, which can use the account's credentials. The operation is done once the change is recorded, and resolves to the instance, which doesn't show its user data."
@@ -323,6 +317,12 @@ pub enum Commands {
         long_about = "Waits until an operation is done or `--timeout` has passed, whichever comes first, and returns it as it is then. It only reads, so a client may repeat it after a transport error.\n\nThe operation is one an `origin compute` command answered with, such as the one `--no-wait` prints. Without `--timeout`, the command waits until the operation is done; Ctrl-C stops the waiting, not the operation. It prints the operation, and exits with status 1 when the operation failed, or isn't done when `--timeout` passes."
     )]
     WaitOperation(WaitOperationArgs),
+    #[command(
+        name = "get-instance-serial-output",
+        about = "Prints what an instance's guest wrote to its serial console: the boot loader's, the kernel's and cloud-init's output",
+        long_about = "Prints what an instance's guest wrote to its serial console: the boot loader's, the kernel's and cloud-init's output\n\nIt shows why an instance doesn't boot without logging in to it. Without `--offset`, the last `--max-bytes` of the current recording, or of the last one of an instance that doesn't run. Each start of the instance begins a new recording; the one before it is kept for 24 hours. `--follow` goes on printing what is written, into the next recordings, until Ctrl-C.\n\nWhat a guest prints is the guest's, and can hold passwords and keys. Control characters and escape sequences are printed as escapes, such as `\\x1b[0m`, unless `--raw` is given. `-o json` prints the answer's fields, `contents` in base64. That output is missing before what was read is said on standard error. Needs `compute.instance.get_serial_output` on the instance, which no viewer role holds; at most 60 requests a minute per instance."
+    )]
+    GetInstanceSerialOutput(crate::sdk::serial_output::GetInstanceSerialOutputArgs),
 }
 /// Runs `command`.
 pub async fn run(
@@ -353,9 +353,6 @@ pub async fn run(
         Commands::StartInstance(args) => start_instance(ctx, args).await,
         Commands::StopInstance(args) => stop_instance(ctx, args).await,
         Commands::GetInstanceUserData(args) => get_instance_user_data(ctx, args).await,
-        Commands::GetInstanceSerialOutput(args) => {
-            get_instance_serial_output(ctx, args).await
-        }
         Commands::SetInstanceUserData(args) => set_instance_user_data(ctx, args).await,
         Commands::GetKeyPair(args) => get_key_pair(ctx, args).await,
         Commands::ListKeyPairs(args) => list_key_pairs(ctx, args).await,
@@ -393,6 +390,9 @@ pub async fn run(
         }
         Commands::GetOperation(args) => get_operation(ctx, args).await,
         Commands::WaitOperation(args) => wait_operation(ctx, args).await,
+        Commands::GetInstanceSerialOutput(args) => {
+            crate::sdk::serial_output::run(ctx, args).await
+        }
     }
 }
 /// The endpoint the group's calls go to, which also serves its operations.
@@ -3065,109 +3065,6 @@ async fn call_get_instance_user_data(
 > {
     ::origincloud_compute::v1beta1::InstanceClient::new(client.sdk())
         .get_instance_user_data(request)
-        .await
-}
-/// The flags of `get-instance-serial-output`.
-#[derive(clap::Args, Debug)]
-pub struct GetInstanceSerialOutputArgs {
-    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
-    #[arg(long = "project", value_name = "PROJECT")]
-    pub project: Option<String>,
-    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
-    #[arg(long = "zone", value_name = "ZONE")]
-    pub zone: Option<String>,
-    /// The serial output to read,
-    /// `projects/{project}/zones/{zone}/instances/{instance}/serialOutput`.
-    ///
-    /// Its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/serialOutput`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/serialOutput`.
-    #[arg(long = "instance", value_name = "INSTANCE")]
-    pub instance: String,
-    /// The recording to read, as an earlier answer's `--recording` or
-    /// `previousRecording` named it. Empty: the current recording, or the
-    /// last one if the instance doesn't run. A recording that is no longer
-    /// kept is refused with `NOT_FOUND`.
-    #[arg(long = "recording")]
-    pub recording: Option<String>,
-    /// Where to start reading, in bytes from the start of the recording, as an
-    /// earlier answer's `nextOffset` gave it. Not set: the recording's last
-    /// `--max-bytes`. An offset whose output is no longer kept starts at the
-    /// oldest kept byte instead, and the answer is `truncated`; one after the
-    /// recording's end is refused with `INVALID_ARGUMENT`, naming `--offset`.
-    ///
-    /// Unset when not given.
-    #[arg(long = "offset")]
-    pub offset: Option<i64>,
-    /// The most bytes to return, at most 262144; 65536 when not set. Larger is
-    /// refused with `INVALID_ARGUMENT`, naming `maxBytes`.
-    #[arg(long = "max-bytes")]
-    pub max_bytes: Option<i32>,
-    /// Write the response's contents, byte for byte, to this file, or to standard output for `-`, instead of printing it in base64 with the rest of the response. The file is created readable by you alone; an existing file is refused unless `--overwrite` is given. For `-`, nothing else is printed.
-    #[arg(long = "contents-out", value_name = "PATH")]
-    pub contents_out: Option<::std::path::PathBuf>,
-    /// Replace a file `--contents-out` names when it exists, once the response is in.
-    #[arg(long = "overwrite")]
-    pub overwrite: bool,
-}
-async fn get_instance_serial_output(
-    ctx: &Context<'_>,
-    args: GetInstanceSerialOutputArgs,
-) -> anyhow::Result<Box<dyn SerializableOutput>> {
-    let mut names = ctx
-        .names(&[("project", args.project.as_deref()), ("zone", args.zone.as_deref())]);
-    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
-    names
-        .learn(
-            &["projects/{project}/zones/{zone}/instances/{instance}/serialOutput"],
-            &["compute"],
-            "instance",
-            Some(args.instance.as_str()),
-        )?;
-    let name = names
-        .target(
-            &["projects/{project}/zones/{zone}/instances/{instance}/serialOutput"],
-            &["compute"],
-            "instance",
-            args.instance.as_str(),
-        )?;
-    let request = ::origincloud_compute::v1beta1::GetInstanceSerialOutputRequest {
-        name,
-        recording: args.recording.clone().unwrap_or_default(),
-        offset: args.offset,
-        max_bytes: args.max_bytes.unwrap_or_default(),
-    };
-    let sink_contents_out = args
-        .contents_out
-        .as_deref()
-        .map(|path| ByteSink::claim(path, args.overwrite, "contents-out"))
-        .transpose()?;
-    let client = ctx.client()?;
-    let response = call_get_instance_serial_output(&client, request)
-        .await
-        .map_err(api_error)?;
-    let mut response = response;
-    let mut streamed_out = false;
-    if let Some(sink) = sink_contents_out {
-        streamed_out |= sink.is_stdout();
-        sink.write(
-            &::std::mem::take(&mut response.contents),
-            "the contents",
-            &response.name,
-        )?;
-    }
-    if streamed_out {
-        return Ok(streamed());
-    }
-    json(&response, "origincloud.compute.v1beta1.InstanceSerialOutput")
-}
-async fn call_get_instance_serial_output(
-    client: &ReadClient,
-    request: ::origincloud_compute::v1beta1::GetInstanceSerialOutputRequest,
-) -> ::core::result::Result<
-    ::origincloud_compute::v1beta1::InstanceSerialOutput,
-    ::origincloud_core::Error,
-> {
-    ::origincloud_compute::v1beta1::InstanceClient::new(client.sdk())
-        .get_instance_serial_output(request)
         .await
 }
 /// The flags of `set-instance-user-data`.

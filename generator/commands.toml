@@ -156,6 +156,21 @@ Reads the connection, its floating IP, its customer gateway and the VPC range it
 why = "The configuration is made of the connection, its floating IP, its customer gateway and its VPC, which four methods answer; no method renders it."
 
 [[extra_command]]
+service = "compute"
+name = "get-instance-serial-output"
+method = "GetInstanceSerialOutput"
+variant = "GetInstanceSerialOutput"
+args = "crate::sdk::serial_output::GetInstanceSerialOutputArgs"
+handler = "crate::sdk::serial_output::run"
+help = """
+Prints what an instance's guest wrote to its serial console: the boot loader's, the kernel's and cloud-init's output
+
+It shows why an instance doesn't boot without logging in to it. Without `--offset`, the last `--max-bytes` of the current recording, or of the last one of an instance that doesn't run. Each start of the instance begins a new recording; the one before it is kept for 24 hours. `--follow` goes on printing what is written, into the next recordings, until Ctrl-C.
+
+What a guest prints is the guest's, and can hold passwords and keys. Control characters and escape sequences are printed as escapes, such as `\\x1b[0m`, unless `--raw` is given. `-o json` prints the answer's fields, `contents` in base64. That output is missing before what was read is said on standard error. Needs `compute.instance.get_serial_output` on the instance, which no viewer role holds; at most 60 requests a minute per instance."""
+why = "The answer is a piece of a byte stream: the command writes it as the guest's output, escaped for a terminal, and follows it."
+
+[[extra_command]]
 service = "kubernetes"
 name = "get-credentials"
 variant = "GetCredentials"

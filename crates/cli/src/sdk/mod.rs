@@ -15,6 +15,7 @@ mod consistency;
 pub(crate) mod credentials;
 mod nested;
 mod runtime;
+mod serial_output;
 pub(crate) mod sts;
 mod vpn_config;
 

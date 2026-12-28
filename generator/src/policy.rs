@@ -37,9 +37,8 @@ pub struct Policy {
     /// Methods left without a command.
     #[serde(default)]
     pub no_command: Vec<NoCommand>,
-    /// Commands of a generated group that are written by hand, because they
-    /// call no method of the API: they read what the API serves and make
-    /// something of it.
+    /// Commands of a generated group that are written by hand: they make
+    /// something of what the API serves.
     #[serde(default)]
     pub extra_command: Vec<ExtraCommand>,
     /// Fields left out of a method's command.
@@ -260,9 +259,10 @@ pub struct OneWay {
     pub consequence: String,
 }
 
-/// A command of a generated group that no method of the API stands behind:
-/// the group's `Commands` has a variant for it, and `run` hands it to
-/// `handler`, which is written by hand.
+/// A command of a generated group that is written by hand: one no method of
+/// the API stands behind, or the command of a `method` whose answer the
+/// generator can't present. The group's `Commands` has a variant for it, and
+/// `run` hands it to `handler`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExtraCommand {
@@ -279,7 +279,11 @@ pub struct ExtraCommand {
     pub handler: String,
     /// Its help: a summary, a blank line and what more it says.
     pub help: String,
-    /// Why it isn't a method of the API's.
+    /// The method it is the command of, such as `GetInstanceSerialOutput`,
+    /// which then gets no generated one.
+    #[serde(default)]
+    pub method: Option<String>,
+    /// Why it isn't generated.
     #[allow(dead_code)]
     pub why: String,
 }
@@ -662,6 +666,13 @@ impl Policy {
             .iter()
             .filter(|e| e.service == service && e.method == method)
             .collect()
+    }
+
+    /// Whether `method`'s command is written by hand.
+    pub fn written_by_hand(&self, service: &str, method: &str) -> bool {
+        self.extra_commands(service)
+            .iter()
+            .any(|e| e.method.as_deref() == Some(method))
     }
 
     /// The hand-written commands of `service`'s group.
