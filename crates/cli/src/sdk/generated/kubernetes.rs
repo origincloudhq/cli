@@ -960,8 +960,9 @@ pub struct CreateNodePoolArgs {
     /// Its id or its relative name, `instanceTypes/{instance_type}`, or its full name, `//compute.origincloudapis.eu/instanceTypes/{instance_type}`.
     #[arg(long = "instance-type", value_name = "NAME")]
     pub instance_type: String,
-    /// How many nodes the pool keeps. 0, or left out, keeps the pool without
-    /// nodes. Lowering it removes nodes; raising it launches more.
+    /// How many nodes the pool keeps, at most 100; a larger value is refused
+    /// with `BAD_REQUEST`. 0, or left out, keeps the pool without nodes.
+    /// Lowering it removes nodes; raising it launches more, a few at a time.
     ///
     /// While `--autoscaling` is on, the count is the autoscaler's. It may be left
     /// out at creation, and one outside the minimum and the maximum is moved to
@@ -1044,7 +1045,7 @@ pub struct CreateNodePoolArgs {
     pub kubernetes_version: Option<String>,
     #[arg(
         long = "autoscaling",
-        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. While the nodes are being upgraded, the count moves once that is done. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. While the nodes are being upgraded, the count moves once that is done. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count` and at most 100. A larger value is refused with `BAD_REQUEST`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.",
         help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; sent whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_node_pool_autoscaling(
@@ -1213,8 +1214,9 @@ pub struct UpdateNodePoolArgs {
     /// Its id, completed with `--project` and `--region` and `--cluster`, or its full name, `//kubernetes.origincloudapis.eu/projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`, or its relative name, `projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}`.
     #[arg(long = "node-pool", value_name = "NODE_POOL")]
     pub node_pool: String,
-    /// How many nodes the pool keeps. 0, or left out, keeps the pool without
-    /// nodes. Lowering it removes nodes; raising it launches more.
+    /// How many nodes the pool keeps, at most 100; a larger value is refused
+    /// with `BAD_REQUEST`. 0, or left out, keeps the pool without nodes.
+    /// Lowering it removes nodes; raising it launches more, a few at a time.
     ///
     /// While `--autoscaling` is on, the count is the autoscaler's. It may be left
     /// out at creation, and one outside the minimum and the maximum is moved to
@@ -1265,7 +1267,7 @@ pub struct UpdateNodePoolArgs {
     pub kubernetes_version: Option<String>,
     #[arg(
         long = "autoscaling",
-        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. While the nodes are being upgraded, the count moves once that is done. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
+        long_help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum. Left out, autoscaling is off and the count is yours. A negative value and a minimum above the maximum are refused with `BAD_REQUEST`.\n\nTurning it on, or changing the minimum or the maximum, moves a count outside them to the nearest of them, which launches or removes nodes. While the nodes are being upgraded, the count moves once that is done. Turning it off, by an update whose mask names `--autoscaling` without a value for it, keeps the count as it is.\n\nAn update replaces it whole: name every value you want to keep, as one left out goes back to its default. Changing only when a node is removed changes no node by itself.\n\nAs comma-separated KEY=VALUE pairs. A key is a field's name, with `_` or `-`. The keys:\n\n`min_node_count`: The fewest nodes the pool keeps, 0 or more.\n\n`max_node_count`, required: The most nodes the pool keeps, at least `min_node_count` and at most 100. A larger value is refused with `BAD_REQUEST`.\n\n`scale_down_unneeded_duration`: How long a node must be unneeded before the autoscaler removes it, in whole seconds from 1 minute to 24 hours. 10 minutes when not set. Another value is refused with `BAD_REQUEST`. Such as `30s`, `1m`, `12h` or `7d`.\n\n`scale_down_utilization_threshold_percent`: How little a node must be used to count as unneeded, in percent of its allocatable CPU and memory, 1 to 100: the Pods on it request less than this of each. 50 when not set. Another value is refused with `BAD_REQUEST`. Unset when not given.\n\nA value with a comma in it goes through `--autoscaling-json` too.\n\nIt is replaced whole: a key not given is reset. `--no-autoscaling` removes it. Left as it is when none of these is given.",
         help = "Set, the node pool's `--node-count` belongs to the cluster autoscaler, which keeps it within this minimum and maximum, as KEY=VALUE pairs; replaced whole",
         value_name = "KEY=VALUE,...",
         value_parser = |text:&str|parse_node_pool_autoscaling(
@@ -1493,7 +1495,7 @@ pub struct ResizeNodePoolArgs {
     #[arg(long = "node-pool", value_name = "NODE_POOL")]
     pub node_pool: String,
     /// The node count to give the pool, within its autoscaling's minimum and
-    /// maximum.
+    /// maximum, and at most 100. A larger value is refused with `BAD_REQUEST`.
     #[arg(long = "node-count")]
     pub node_count: i32,
     /// The node count the pool has now, as you last read it. If it has another,
