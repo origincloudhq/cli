@@ -869,7 +869,13 @@ async fn call_get_project_quota(
             "max_hosted_zones",
             "no_max_hosted_zones",
             "max_record_sets",
-            "no_max_record_sets"]
+            "no_max_record_sets",
+            "max_databases",
+            "no_max_databases",
+            "max_database_vcpu",
+            "no_max_database_vcpu",
+            "max_database_storage_gib",
+            "no_max_database_storage_gib"]
         )
     )
 )]
@@ -940,6 +946,38 @@ pub struct UpdateProjectQuotaArgs {
     /// Unsets `--max-record-sets`; the API's default applies.
     #[arg(long = "no-max-record-sets", conflicts_with = "max_record_sets")]
     pub no_max_record_sets: bool,
+    /// The most managed databases, in every state until they are gone; unset
+    /// means no budget. Checked for each region on its own.
+    ///
+    /// Left as it is when not given. `--no-max-databases` unsets it.
+    #[arg(long = "max-databases")]
+    pub max_databases: Option<i64>,
+    /// Unsets `--max-databases`; the API's default applies.
+    #[arg(long = "no-max-databases", conflicts_with = "max_databases")]
+    pub no_max_databases: bool,
+    /// The most vCPUs of managed databases, summed over all their nodes: a
+    /// database with a standby counts twice; unset means no budget. Checked for
+    /// each region on its own.
+    ///
+    /// Left as it is when not given. `--no-max-database-vcpu` unsets it.
+    #[arg(long = "max-database-vcpu")]
+    pub max_database_vcpu: Option<i64>,
+    /// Unsets `--max-database-vcpu`; the API's default applies.
+    #[arg(long = "no-max-database-vcpu", conflicts_with = "max_database_vcpu")]
+    pub no_max_database_vcpu: bool,
+    /// The most GiB of managed databases' storage, summed over all their nodes:
+    /// a database with a standby counts twice; unset means no budget. Checked
+    /// for each region on its own.
+    ///
+    /// Left as it is when not given. `--no-max-database-storage-gib` unsets it.
+    #[arg(long = "max-database-storage-gib")]
+    pub max_database_storage_gib: Option<i64>,
+    /// Unsets `--max-database-storage-gib`; the API's default applies.
+    #[arg(
+        long = "no-max-database-storage-gib",
+        conflicts_with = "max_database_storage_gib"
+    )]
+    pub no_max_database_storage_gib: bool,
 }
 async fn update_project_quota(
     ctx: &Context<'_>,
@@ -992,6 +1030,18 @@ async fn update_project_quota(
     if args.no_max_record_sets || args.max_record_sets.is_some() {
         project_quota.max_record_sets = args.max_record_sets;
         paths.push("max_record_sets".to_owned());
+    }
+    if args.no_max_databases || args.max_databases.is_some() {
+        project_quota.max_databases = args.max_databases;
+        paths.push("max_databases".to_owned());
+    }
+    if args.no_max_database_vcpu || args.max_database_vcpu.is_some() {
+        project_quota.max_database_vcpu = args.max_database_vcpu;
+        paths.push("max_database_vcpu".to_owned());
+    }
+    if args.no_max_database_storage_gib || args.max_database_storage_gib.is_some() {
+        project_quota.max_database_storage_gib = args.max_database_storage_gib;
+        paths.push("max_database_storage_gib".to_owned());
     }
     let request = ::origincloud_resourcemanager::v1beta1::UpdateProjectQuotaRequest {
         project_quota: Some(project_quota),
