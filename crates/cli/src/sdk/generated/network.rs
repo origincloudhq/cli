@@ -7275,8 +7275,9 @@ pub struct CreateRouteArgs {
     /// target: to an internet gateway, the IPv4 default route, written with an
     /// all-zero address and prefix length 0, or the IPv6 one, `::/0`; to a NAT
     /// gateway, the IPv4 default route only; to a VPN gateway, any IPv4 block
-    /// but the default that doesn't overlap the VPC's own IPv4 range. Any other
-    /// is refused with `INVALID_ARGUMENT`, and so is exactly the `/32` of a
+    /// but the default that doesn't overlap the VPC's own IPv4 range and neither
+    /// is nor lies in the range reserved for the platform's own services. Any
+    /// other is refused with `INVALID_ARGUMENT`, and so is exactly the `/32` of a
     /// gateway endpoint service's address, which only the endpoint's own route
     /// takes. A wider block holding that address is taken, and loses to the
     /// endpoint's route as the shorter prefix.
@@ -11018,9 +11019,10 @@ pub struct CreateVpcArgs {
     #[arg(long = "ipv4-cidr-block")]
     pub ipv4_cidr_block: Option<String>,
     /// The private IPv6 range, unique local space (RFC 4193) from `/48` to
-    /// `/60`, overlapping none of the organization's other VPCs. A globally
-    /// routable `/56` from the zone's pool when left empty. Each subnet gets a
-    /// range 16 bits longer: a `/64` of a `/48`, a `/72` of a `/56`.
+    /// `/60`, overlapping none of the organization's other VPCs, nor the range
+    /// reserved for the platform's own services. A globally routable `/56` from
+    /// the zone's pool when left empty. Each subnet gets a range 16 bits longer:
+    /// a `/64` of a `/48`, a `/72` of a `/56`.
     #[arg(long = "ipv6-cidr-block")]
     pub ipv6_cidr_block: Option<String>,
     /// Labels of your own, at most 50. The `origin:name` tag is the name the
@@ -11915,7 +11917,8 @@ pub struct CreateVpnConnectionArgs {
     /// connection of any VPN gateway of the VPC, and may not be the default route
     /// (an all-zero address with prefix length 0) or either half of it (the
     /// lower or the upper half of the IPv4 space, prefix length 1), which the
-    /// VPC's internet routing holds.
+    /// VPC's internet routing holds. Nor may it be, or lie in, the range
+    /// reserved for the platform's own services; a wider prefix may hold it.
     ///
     /// Repeat for more.
     #[arg(long = "remote-prefix", required = true)]
@@ -12059,7 +12062,8 @@ pub struct UpdateVpnConnectionArgs {
     /// connection of any VPN gateway of the VPC, and may not be the default route
     /// (an all-zero address with prefix length 0) or either half of it (the
     /// lower or the upper half of the IPv4 space, prefix length 1), which the
-    /// VPC's internet routing holds.
+    /// VPC's internet routing holds. Nor may it be, or lie in, the range
+    /// reserved for the platform's own services; a wider prefix may hold it.
     ///
     /// Repeat for more. Replaces all of them, so give every one to keep; left as they are when not given.
     #[arg(long = "remote-prefix")]
