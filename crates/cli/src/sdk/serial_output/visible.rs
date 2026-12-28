@@ -115,7 +115,25 @@ fn hidden(c: char) -> bool {
             | '\u{061c}'
             | '\u{feff}'
             // Tags.
-            | '\u{e0000}'..='\u{e007f}')
+            | '\u{e0000}'..='\u{e007f}'
+            // Characters that show as nothing: the soft hyphen, the
+            // grapheme joiner and the fillers.
+            | '\u{00ad}'
+            | '\u{034f}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{180e}'
+            | '\u{3164}'
+            | '\u{ffa0}'
+            // Variation selectors.
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{e0100}'..='\u{e01ef}'
+            // Annotation and object marks, and two noncharacters.
+            | '\u{fff9}'..='\u{fffc}'
+            | '\u{fffe}'..='\u{ffff}'
+            // Format controls of shorthand, music and hieroglyphs.
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{13430}'..='\u{1343f}')
 }
 
 /// `text` from the API, safe inside a message on one line.
@@ -157,6 +175,36 @@ mod tests {
         assert_eq!(all(&["\u{9b}31m".as_bytes()]), "\\u{9b}31m");
         assert_eq!(all(&[b"\x9b31m\xff"]), "\\x9b31m\\xff");
         assert_eq!(all(&["a\u{202e}b".as_bytes()]), "a\\u{202e}b");
+    }
+
+    #[test]
+    fn characters_that_show_as_nothing_are_escaped() {
+        for range in [
+            0xad..=0xad,
+            0x34f..=0x34f,
+            0x115f..=0x1160,
+            0x180e..=0x180e,
+            0x3164..=0x3164,
+            0xffa0..=0xffa0,
+            0xfe00..=0xfe0f,
+            0xe0100..=0xe01ef,
+            0xfff9..=0xfffc,
+            0xfffe..=0xffff,
+            0x1bca0..=0x1bca3,
+            0x1d173..=0x1d17a,
+            0x13430..=0x1343f,
+        ] {
+            for c in range.filter_map(char::from_u32) {
+                assert_eq!(
+                    all(&[c.to_string().as_bytes()]),
+                    c.escape_unicode().to_string(),
+                    "U+{:04X}",
+                    u32::from(c)
+                );
+            }
+        }
+        // The replacement character shows itself.
+        assert_eq!(all(&["\u{fffd}".as_bytes()]), "\u{fffd}");
     }
 
     #[test]

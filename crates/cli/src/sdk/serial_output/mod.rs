@@ -14,6 +14,7 @@ use std::io::{ErrorKind, Write};
 use origincloud_compute::v1beta1::{
     GetInstanceSerialOutputRequest, InstanceClient, InstanceSerialOutput,
 };
+use origincloud_core::CallOptions;
 
 use crate::config::OutputFormat;
 use crate::output::{SerializableOutput, SerializationError};
@@ -99,7 +100,7 @@ pub async fn run(
     if args.follow {
         return follow::follow(&client, request, Printer::new(form)).await;
     }
-    let answer = read(&client, request).await.map_err(api_error)?;
+    let answer = read(&client, request, None).await.map_err(api_error)?;
     if form == Form::Json {
         return runtime::json(&answer, MESSAGE);
     }
@@ -110,13 +111,17 @@ pub async fn run(
     Ok(Box::new(Written(0)))
 }
 
+/// One read, with the SDK's retries, or in at most `attempts` of them.
 async fn read(
     client: &ReadClient,
     request: GetInstanceSerialOutputRequest,
+    attempts: Option<u32>,
 ) -> Result<InstanceSerialOutput, origincloud_core::Error> {
-    InstanceClient::new(client.sdk())
-        .get_instance_serial_output(request)
-        .await
+    let mut instances = InstanceClient::new(client.sdk());
+    if let Some(attempts) = attempts {
+        instances = instances.with_options(CallOptions::new().max_attempts(attempts));
+    }
+    instances.get_instance_serial_output(request).await
 }
 
 /// Standard output, as `form` says; notes go to standard error.

@@ -613,12 +613,13 @@ every method of the API, with the API's own descriptions as help:
   instance, unless `--recording`, `--offset` and `--max-bytes` say otherwise.
   `--follow` (`-f`) goes on printing what is written, into the next
   recordings, within the limit of 60 requests a minute per instance, until
-  Ctrl-C (exit status 130). What a guest prints is untrusted: control
-  characters and escape sequences are printed as escapes, such as `\x1b[0m`,
-  and `--raw` writes the bytes unchanged instead. `-o json` prints the
-  answer's fields, `contents` in base64 (with `--follow`, a line for each
-  answer that brings output). Output that was dropped before it was read is
-  noted on standard error.
+  Ctrl-C (exit status 130). While the output can't be read it keeps trying,
+  and it waits a minute at most after a refusal. What a guest prints is
+  untrusted: control characters and escape sequences are printed as escapes,
+  such as `\x1b[0m`, and `--raw` writes the bytes unchanged instead.
+  `-o json` prints the answer's fields, `contents` in base64 (with
+  `--follow`, a line for each answer that brings output). Output that was
+  dropped before it was read is noted on standard error.
 - **Other flags.** Each other field of the request, and of the volume or
   snapshot it carries, is the flag of its name in kebab case: `size_gib` is
   `--size-gib`. Output-only fields aren't flags, and neither is a field the
