@@ -252,6 +252,18 @@ pub enum Commands {
     )]
     ListNetworkInterfaceAttachments(ListNetworkInterfaceAttachmentsArgs),
     #[command(
+        name = "create-network-interface-attachment",
+        about = "Attaches an `AVAILABLE` network interface to a `STOPPED` instance in the same project and zone",
+        long_about = "Attaches an `AVAILABLE` network interface to a `STOPPED` instance in the same project and zone. The operation is done once the interface is reserved for the instance, which has it from its next start on. It needs `compute.instance.attach_network_interface` on the instance and `network.interface.attach` on the interface.\n\nAn instance has at most one network interface today, the primary one it was launched with, so attaching another is refused."
+    )]
+    CreateNetworkInterfaceAttachment(CreateNetworkInterfaceAttachmentArgs),
+    #[command(
+        name = "delete-network-interface-attachment",
+        about = "Detaches a network interface from a `STOPPED` instance; the interface is kept and is `AVAILABLE` again",
+        long_about = "Detaches a network interface from a `STOPPED` instance; the interface is kept and is `AVAILABLE` again. The primary interface can't be detached: it goes with the instance. Deleting an attachment that is `RELEASE_ABANDONED` tries the release again. The operation is done once the interface is released."
+    )]
+    DeleteNetworkInterfaceAttachment(DeleteNetworkInterfaceAttachmentArgs),
+    #[command(
         name = "get-placement-group",
         about = "Returns a placement group",
         long_about = "Returns a placement group."
@@ -390,6 +402,12 @@ pub async fn run(
         }
         Commands::ListNetworkInterfaceAttachments(args) => {
             list_network_interface_attachments(ctx, args).await
+        }
+        Commands::CreateNetworkInterfaceAttachment(args) => {
+            create_network_interface_attachment(ctx, args).await
+        }
+        Commands::DeleteNetworkInterfaceAttachment(args) => {
+            delete_network_interface_attachment(ctx, args).await
         }
         Commands::GetPlacementGroup(args) => get_placement_group(ctx, args).await,
         Commands::ListPlacementGroups(args) => list_placement_groups(ctx, args).await,
@@ -4576,7 +4594,7 @@ async fn list_network_interface_attachments(
                 item: Some("origincloud.compute.v1beta1.NetworkInterfaceAttachment"),
                 columns: &[],
                 parents: listed,
-                create: None,
+                create: Some("origin compute create-network-interface-attachment"),
             },
         );
     }
@@ -4605,7 +4623,7 @@ async fn list_network_interface_attachments(
             item: Some("origincloud.compute.v1beta1.NetworkInterfaceAttachment"),
             columns: &[],
             parents,
-            create: None,
+            create: Some("origin compute create-network-interface-attachment"),
         },
     )
 }
@@ -4618,6 +4636,203 @@ async fn call_list_network_interface_attachments(
 > {
     ::origincloud_compute::v1beta1::NetworkInterfaceAttachmentClient::new(client.sdk())
         .list_network_interface_attachments(request)
+        .await
+}
+/// The flags of `create-network-interface-attachment`.
+#[derive(clap::Args, Debug)]
+pub struct CreateNetworkInterfaceAttachmentArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`.
+    #[arg(long = "instance", value_name = "INSTANCE", required = true)]
+    pub instance: Option<String>,
+    /// The network interface's full name, in the instance's zone. Empty while
+    /// the interface is being created.
+    ///
+    /// Its id, completed with `--project` and `--zone`, or its full name, `//network.origincloudapis.eu/projects/{project}/zones/{zone}/networkInterfaces/{network_interface}`. A resource of another scope takes its full name.
+    #[arg(long = "network-interface", value_name = "NAME")]
+    pub network_interface: String,
+    /// The interface's place on the instance, unique there. 0 is the primary
+    /// interface, which the instance was launched with, and can't be given to
+    /// another one. The lowest free one when left out.
+    ///
+    /// Unset when not given.
+    #[arg(long = "device-index")]
+    pub device_index: Option<i32>,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation instead of attaching again. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+async fn create_network_interface_attachment(
+    ctx: &Context<'_>,
+    args: CreateNetworkInterfaceAttachmentArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    let parent = names.name("projects/{project}/zones/{zone}/instances/{instance}")?;
+    let network_interface = reference(
+        &names,
+        &["projects/{project}/zones/{zone}/networkInterfaces/{network_interface}"],
+        &["network"],
+        "--network-interface",
+        args.network_interface.as_str(),
+    )?;
+    let network_interface_attachment = ::origincloud_compute::v1beta1::NetworkInterfaceAttachment {
+        network_interface,
+        device_index: args.device_index,
+        ..::core::default::Default::default()
+    };
+    let request = ::origincloud_compute::v1beta1::CreateNetworkInterfaceAttachmentRequest {
+        parent,
+        network_interface_attachment: Some(network_interface_attachment),
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let response = call_create_network_interface_attachment(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    let result = wait(ctx, &mut operation).await?;
+    json(&result, "origincloud.compute.v1beta1.NetworkInterfaceAttachment")
+}
+async fn call_create_network_interface_attachment(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::CreateNetworkInterfaceAttachmentRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<
+        ::origincloud_compute::v1beta1::NetworkInterfaceAttachment,
+    >,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::NetworkInterfaceAttachmentClient::new(client.sdk())
+        .create_network_interface_attachment(request)
+        .await
+}
+/// The flags of `delete-network-interface-attachment`.
+#[derive(clap::Args, Debug)]
+pub struct DeleteNetworkInterfaceAttachmentArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`. Needed unless `--network-interface-attachment` is given a whole name, which has it.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: Option<String>,
+    /// The attachment to delete, detaching its interface.
+    ///
+    /// Its id, completed with `--project` and `--zone` and `--instance`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}`.
+    #[arg(
+        long = "network-interface-attachment",
+        value_name = "NETWORK_INTERFACE_ATTACHMENT"
+    )]
+    pub network_interface_attachment: String,
+    /// A UUID; a repeat with the same id returns the first request's
+    /// operation. One is generated when not given.
+    #[arg(long = "request-id")]
+    pub request_id: Option<String>,
+    /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    #[command(flatten)]
+    pub confirmation: confirm::Confirmation,
+}
+async fn delete_network_interface_attachment(
+    ctx: &Context<'_>,
+    args: DeleteNetworkInterfaceAttachmentArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}",
+            ],
+            &["compute"],
+            "network-interface-attachment",
+            Some(args.network_interface_attachment.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}",
+            ],
+            &["compute"],
+            "network-interface-attachment",
+            args.network_interface_attachment.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::DeleteNetworkInterfaceAttachmentRequest {
+        name,
+        request_id: args.request_id.clone().unwrap_or_default(),
+    };
+    let confirmed = confirm::require(
+        args.confirmation,
+        confirm::Destructive {
+            verb: "delete",
+            what: "network interface attachment",
+            target: &request.name,
+            consequence: "It can't be restored.",
+        },
+    )?;
+    let deleted_name = request.name.clone();
+    let client = ctx.confirmed_client(confirmed)?;
+    let response = call_delete_network_interface_attachment(&client, request)
+        .await
+        .map_err(api_error)?;
+    let mut operation = response;
+    if args.no_wait {
+        return json(operation.raw(), OPERATION);
+    }
+    wait(ctx, &mut operation).await?;
+    Ok(deleted("network interface attachment", &deleted_name))
+}
+async fn call_delete_network_interface_attachment(
+    client: &ConfirmedClient,
+    request: ::origincloud_compute::v1beta1::DeleteNetworkInterfaceAttachmentRequest,
+) -> ::core::result::Result<
+    ::origincloud_core::Operation<::origincloud_core::protobuf::Empty>,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::NetworkInterfaceAttachmentClient::new(client.sdk())
+        .delete_network_interface_attachment(request)
         .await
 }
 /// The flags of `get-placement-group`.
