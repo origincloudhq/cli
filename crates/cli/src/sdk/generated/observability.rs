@@ -76,8 +76,10 @@ pub struct QueryTimeSeriesArgs {
     /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}`,
     /// a target,
     /// `//network.origincloudapis.eu/projects/{project}/regions/{region}/targetGroups/{target_group}/targets/{target}`,
-    /// or a bucket,
-    /// `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`.
+    /// a bucket,
+    /// `//objectstorage.origincloudapis.eu/projects/{project}/regions/{region}/buckets/{bucket}`,
+    /// or a database,
+    /// `//database.origincloudapis.eu/projects/{project}/regions/{region}/databases/{database}`.
     /// More than 20, one named twice, or one outside `--project` is refused with
     /// `INVALID_ARGUMENT`. In REST, repeat the query parameter: `resources=…&resources=…`.
     ///
