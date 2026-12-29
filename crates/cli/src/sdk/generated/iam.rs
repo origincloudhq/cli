@@ -164,19 +164,19 @@ pub enum Commands {
     #[command(
         name = "create-role-binding",
         about = "Grants a role to a member, on the parent: the organization, or one of its projects",
-        long_about = "Grants a role to a member, on the parent: the organization, or one of its projects. Needs `iam.role.assign` on the parent, and every permission of the role there: a permission held on the organization counts for any parent, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization. Refused with `CONFLICT` when the member already holds the role under that parent with the same `--resource`; a binding with other `--resource` stands beside it. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the parent, or is listed twice; when `--resource` has more than 100 entries, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs. To let a member get an access token for one service account, bind `roles/iam.service-account-token-creator` with `--resource` listing that account.\n\nWith `--member` set to `user:{email}` under an organization, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING` and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--resource` is set. An address more than one account has verified is refused with `CONFLICT`.\n\nWith `--member` set to `user:{email}` under a project, the binding is always created `PENDING` and an invitation email is sent to the address, whether or not an account has verified it. That needs `iam.member.create` on the project as well, checked before the address is looked up, and is refused with `BAD_REQUEST` when `--resource` is set.\n\nA pending binding is refused with `CONFLICT` when the address already holds a pending binding of the role under the same parent. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
+        long_about = "Grants a role to a member, on the parent: the organization, or one of its projects. Needs `iam.role.assign` on the parent, and every permission of the role there: a permission held on the organization counts for any parent, one held on a project only for that project. A binding with `--resource` needs every permission of the role on each resource it lists: a permission held on the resource's scope counts, and so does one held through a binding that lists the resource. A permission the caller holds only under a condition counts only for a binding whose condition is as narrow or narrower: for each clause of the caller's binding, the new one needs a clause on the same key that lets nothing more through. For each permission, one binding of the caller has to cover the parent, `--resource` and `--condition-json` together. Refused with `NOT_FOUND` when `--member` names a user without an enabled account or a service account of another organization. Refused with `CONFLICT` when the member already holds the role under that parent with the same `--resource` and `--condition-json`; a binding that differs in either stands beside it. Refused with `BAD_REQUEST`, naming the entry, when an entry of `--resource` isn't a full name, is a resource of a kind that can't be listed, is outside the parent, or is listed twice; when `--resource` has more than 100 entries, or lists a kind of resource none of the role's permissions applies to. Refused with `BAD_REQUEST`, naming the part of the clause, when `--condition-json` breaks a rule of Condition or Clause. A resource or project a condition names isn't looked up: whether it exists is neither checked nor said. Refused with `BAD_REQUEST` on `--condition-json` when the role is `roles/iam.service-account-token-creator`, which can't be granted under a condition. Refused with `BAD_REQUEST` when the member is a deleted service account, names no service agent the platform has, or is a service agent and the role isn't one its service needs. To let a member get an access token for one service account, bind `roles/iam.service-account-token-creator` with `--resource` listing that account.\n\nWith `--member` set to `user:{email}` under an organization, the account that verified the address is bound, as above. If no enabled account has verified it, the binding is created `PENDING` and an invitation email is sent to the address. That also needs `iam.member.create` on the organization, and is refused with `BAD_REQUEST` when `--resource` or `--condition-json` is set. An address more than one account has verified is refused with `CONFLICT`.\n\nWith `--member` set to `user:{email}` under a project, the binding is always created `PENDING` and an invitation email is sent to the address, whether or not an account has verified it. That needs `iam.member.create` on the project as well, checked before the address is looked up, and is refused with `BAD_REQUEST` when `--resource` or `--condition-json` is set.\n\nA pending binding is refused with `CONFLICT` when the address already holds a pending binding of the role under the same parent. Repeated under its `--request-id`, the call answers with the binding it created, pending or since activated."
     )]
     CreateRoleBinding(CreateRoleBindingArgs),
     #[command(
         name = "delete-role-binding",
         about = "Removes a role binding",
-        long_about = "Removes a role binding. Needs `iam.role.revoke` on its parent and every permission of the role there, as CreateRoleBinding does. Refused with `CONFLICT`, removing nothing, when it is the organization's last organization-wide binding of `roles/owner`: bind another owner first. Deleting a pending binding withdraws the invitation: signing up with its address afterwards grants nothing."
+        long_about = "Removes a role binding. Needs `iam.role.revoke` on its parent and every permission of the role there, under its condition if it has one, as CreateRoleBinding does. Refused with `CONFLICT`, removing nothing, when it is the organization's last organization-wide binding of `roles/owner`: bind another owner first. Deleting a pending binding withdraws the invitation: signing up with its address afterwards grants nothing."
     )]
     DeleteRoleBinding(DeleteRoleBindingArgs),
     #[command(
         name = "update-role-binding",
-        about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now",
-        long_about = "Replaces the list of resources a binding is limited to, and answers with the binding as it is now. `updateMask` must be `--resource`: no other field of a binding can change. The new list replaces the old one at once: the member keeps the role on every entry in both throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole parent. The new list is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries.\n\nNeeds `iam.role.assign` on the binding's parent, and every permission of the role on each resource of the new list and of the old one, as CreateRoleBinding and DeleteRoleBinding need: a permission held on the parent counts, and so does one held through a binding that lists the resource; for a binding on its whole parent, only one held there counts. Refused with `NOT_FOUND` when the parent has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on the whole organization until it is active. Refused with `CONFLICT`, naming it, when another binding of the role to the member under the same parent already has the new list, or, for an empty list, is on the whole parent. Recorded in the audit log, naming the entries added and removed, unless the list stayed the same. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
+        about = "Changes what a binding is limited to, and answers with the binding as it is now",
+        long_about = "Changes what a binding is limited to, and answers with the binding as it is now. `updateMask` names `--resource`, `--condition-json` or both: no other field of a binding can change.\n\n`--resource` replaces the list of resources: the member keeps the role on every entry in both lists throughout, gains it on the entries added and loses it on those removed. An empty list widens the binding to its whole parent. `--condition-json` replaces all clauses of the binding's condition at once. A binding never gains or loses its condition: `--condition-json` is refused with `BAD_REQUEST` for a binding without one, and when it is absent or has no clauses; create another binding instead. What is new is checked as on CreateRoleBinding, and refused with `BAD_REQUEST` for the same entries and clauses.\n\nNeeds `iam.role.assign` on the binding's parent, and every permission of the role under what the binding was limited to and under what it is limited to now, as CreateRoleBinding and DeleteRoleBinding need. Refused with `NOT_FOUND` when the parent has no such binding, and with `BAD_REQUEST` when `updateMask` is empty or names another field, and for a pending binding, which is on its whole parent until it is active. Refused with `CONFLICT`, naming it, when another binding of the role to the member under the same parent already has the same resources and condition, and when another request changed the binding meanwhile. Recorded in the audit log, naming the entries added and removed and the clauses before and after, unless nothing changed. Repeated under its `--request-id`, the call answers with the binding as it is now and changes nothing."
     )]
     UpdateRoleBinding(UpdateRoleBindingArgs),
     #[command(
@@ -2520,13 +2520,24 @@ pub struct CreateRoleBindingArgs {
     /// parent. Each entry must be a resource in the binding's parent, of a
     /// kind that can be listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
-    /// The one field UpdateRoleBinding changes.
+    /// UpdateRoleBinding can change it.
     ///
     /// The API doesn't keep their order, and each must be unique.
     ///
     /// Repeat for more.
     #[arg(long = "resource")]
     pub resource: Vec<String>,
+    #[arg(
+        long = "condition-json",
+        long_help = "What has to hold for the binding to grant. Absent: it grants whatever the call. Never set on a pending binding. UpdateRoleBinding can replace its clauses, and never adds or removes the condition itself. Whatever it says, it never grants what leaves its member access after the call, such as creating a key or a project: that needs a binding without a condition.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.",
+        help = "Condition as JSON; sent whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_iam::v1beta1::Condition>(
+            text,
+            "origincloud.iam.v1beta1.Condition"
+        )
+    )]
+    pub condition_json: Option<JsonArg<::origincloud_iam::v1beta1::Condition>>,
     /// A UUID. A repeat of the request with the same `--request-id` within a
     /// day returns the binding the first request created, as it is now,
     /// instead of being refused as a conflict. One is generated when not given.
@@ -2568,10 +2579,15 @@ async fn create_role_binding(
         args.role.as_str(),
     )?;
     unique(&args.resource, "--resource")?;
+    let condition = match args.condition_json {
+        Some(json) => Some(json.0),
+        None => None,
+    };
     let role_binding = ::origincloud_iam::v1beta1::RoleBinding {
         member: args.member.clone(),
         role,
         resources: args.resource.clone(),
+        condition,
         ..::core::default::Default::default()
     };
     let request = ::origincloud_iam::v1beta1::CreateRoleBindingRequest {
@@ -2695,7 +2711,11 @@ async fn call_delete_role_binding(
     group(
         clap::ArgGroup::new(
             "changes"
-        ).required(true).multiple(true).args(["resource", "no_resources"])
+        ).required(
+            true
+        ).multiple(
+            true
+        ).args(["resource", "no_resources", "condition_json", "no_condition"])
     )
 )]
 #[command(
@@ -2724,7 +2744,7 @@ pub struct UpdateRoleBindingArgs {
     /// parent. Each entry must be a resource in the binding's parent, of a
     /// kind that can be listed. Never set on a pending binding. A resource deleted after the binding was created stays listed,
     /// and the binding covers a resource created later under the same name.
-    /// The one field UpdateRoleBinding changes.
+    /// UpdateRoleBinding can change it.
     ///
     /// The API doesn't keep their order, and each must be unique.
     ///
@@ -2734,6 +2754,20 @@ pub struct UpdateRoleBindingArgs {
     /// Remove all of its resources.
     #[arg(long = "no-resources", conflicts_with = "resource")]
     pub no_resources: bool,
+    #[arg(
+        long = "condition-json",
+        long_help = "What has to hold for the binding to grant. Absent: it grants whatever the call. Never set on a pending binding. UpdateRoleBinding can replace its clauses, and never adds or removes the condition itself. Whatever it says, it never grants what leaves its member access after the call, such as creating a key or a project: that needs a binding without a condition.\n\nAs the API's JSON, an object whose fields are named in camel case, as the command prints them, or as the API definitions name them; `@FILE` reads it from a file. Each field and value is checked before anything is sent, at any depth.\n\nIt is replaced whole: a key not given is reset. `--no-condition` removes it. Left as it is when none of these is given.",
+        help = "Condition as JSON; replaced whole",
+        value_name = "JSON",
+        value_parser = |text:&str|json_arg::<::origincloud_iam::v1beta1::Condition>(
+            text,
+            "origincloud.iam.v1beta1.Condition"
+        )
+    )]
+    pub condition_json: Option<JsonArg<::origincloud_iam::v1beta1::Condition>>,
+    /// Remove its condition.
+    #[arg(long = "no-condition", conflicts_with_all = ["condition_json"])]
+    pub no_condition: bool,
     /// A UUID. A repeat of the request with the same `--request-id` within a
     /// day answers with the binding as it is now, instead of changing it
     /// again. One is generated when not given.
@@ -2788,6 +2822,17 @@ async fn update_role_binding(
         unique(&args.resource, "--resource")?;
         role_binding.resources = args.resource.clone();
         paths.push("resources".to_owned());
+    }
+    if args.no_condition || args.condition_json.is_some() {
+        let value = match args.condition_json {
+            Some(json) => {
+                notice_reset("--condition-json", "condition", &["clauses"], &json.1);
+                Some(json.0)
+            }
+            None => None,
+        };
+        role_binding.condition = value;
+        paths.push("condition".to_owned());
     }
     let request = ::origincloud_iam::v1beta1::UpdateRoleBindingRequest {
         role_binding: Some(role_binding),
@@ -3776,4 +3821,4 @@ async fn call_activate_pending_role_bindings(
         .await
 }
 #[allow(unused_imports)]
-use crate::sdk::runtime::unique;
+use crate::sdk::runtime::{json_arg, notice_reset, unique, JsonArg};

@@ -14,7 +14,7 @@ description: >-
   `origin mcp serve` tools.
 license: Apache-2.0
 metadata:
-  api-revision: "59d0bae83a5646b4fe3c7a09e59cd8eb8a816696"
+  api-revision: "2e29ef1663ba580752c15c58c8b3fbca6bfe1c42"
   cli-version: "7.5.0"
 ---
 # Origin Cloud with the `origin` CLI
@@ -292,9 +292,9 @@ and the checks the commands alone don't show.
 | Service | Reference | Resources |
 |---|---|---|
 | billing | [references/billing.md](references/billing.md), [workflows](references/billing-workflows.md) | billingAccounts, projectBillingInfos, billingCountries, credits, legalAcceptances, legalDocuments, legalDocumentVersions, spendLimits |
-| compute | [references/compute.md](references/compute.md), [workflows](references/compute-workflows.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, instanceSerialOutputs, keyPairs, launchTemplates, placementGroups, publicImages, volumeAttachments |
+| compute | [references/compute.md](references/compute.md), [workflows](references/compute-workflows.md) | instanceTypes, imageFamilies, healthChecks, images, instances, instanceUserData, instanceSerialOutputs, keyPairs, launchTemplates, networkInterfaceAttachments, placementGroups, publicImages, volumeAttachments |
 | dns | [references/dns.md](references/dns.md) | hostedZones, recordSets, vpcAttachments |
-| iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
+| iam | [references/iam.md](references/iam.md), [workflows](references/iam-workflows.md) | auditLogEntries, conditionKeys, federatedCredentials, hmacKeys, permissions, roles, roleBindings, serviceAccounts, serviceAccountKeys, users |
 | kms | [references/kms.md](references/kms.md) | grants, keys, publicKeys |
 | kubernetes | [references/kubernetes.md](references/kubernetes.md), [workflows](references/kubernetes-workflows.md) | clusters, nodePools |
 | location | [references/location.md](references/location.md) | regions, zones |
