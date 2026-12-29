@@ -240,6 +240,18 @@ pub enum Commands {
     )]
     DeleteLaunchTemplateVersion(DeleteLaunchTemplateVersionArgs),
     #[command(
+        name = "get-network-interface-attachment",
+        about = "Returns a network interface attachment",
+        long_about = "Returns a network interface attachment. One whose interface has been released isn't found."
+    )]
+    GetNetworkInterfaceAttachment(GetNetworkInterfaceAttachmentArgs),
+    #[command(
+        name = "list-network-interface-attachments",
+        about = "Lists an instance's network interface attachments by device index",
+        long_about = "Lists an instance's network interface attachments by device index. With `-` for the instance, lists every instance's in the zone. Attachments whose interface has been released aren't listed."
+    )]
+    ListNetworkInterfaceAttachments(ListNetworkInterfaceAttachmentsArgs),
+    #[command(
         name = "get-placement-group",
         about = "Returns a placement group",
         long_about = "Returns a placement group."
@@ -372,6 +384,12 @@ pub async fn run(
         }
         Commands::DeleteLaunchTemplateVersion(args) => {
             delete_launch_template_version(ctx, args).await
+        }
+        Commands::GetNetworkInterfaceAttachment(args) => {
+            get_network_interface_attachment(ctx, args).await
+        }
+        Commands::ListNetworkInterfaceAttachments(args) => {
+            list_network_interface_attachments(ctx, args).await
         }
         Commands::GetPlacementGroup(args) => get_placement_group(ctx, args).await,
         Commands::ListPlacementGroups(args) => list_placement_groups(ctx, args).await,
@@ -4385,6 +4403,221 @@ async fn call_delete_launch_template_version(
 > {
     ::origincloud_compute::v1beta1::LaunchTemplateClient::new(client.sdk())
         .delete_launch_template_version(request)
+        .await
+}
+/// The flags of `get-network-interface-attachment`.
+#[derive(clap::Args, Debug)]
+pub struct GetNetworkInterfaceAttachmentArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone, such as `eu-central1-az1`. `ORIGINCLOUD_ZONE`, else the profile's `default-zone`, when not given.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`. Needed unless `--network-interface-attachment` is given a whole name, which has it.
+    #[arg(long = "instance", value_name = "INSTANCE")]
+    pub instance: Option<String>,
+    /// The attachment to return.
+    ///
+    /// Its id, completed with `--project` and `--zone` and `--instance`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}`.
+    #[arg(
+        long = "network-interface-attachment",
+        value_name = "NETWORK_INTERFACE_ATTACHMENT"
+    )]
+    pub network_interface_attachment: String,
+}
+async fn get_network_interface_attachment(
+    ctx: &Context<'_>,
+    args: GetNetworkInterfaceAttachmentArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    names
+        .learn(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}",
+            ],
+            &["compute"],
+            "network-interface-attachment",
+            Some(args.network_interface_attachment.as_str()),
+        )?;
+    let name = names
+        .target(
+            &[
+                "projects/{project}/zones/{zone}/instances/{instance}/networkInterfaceAttachments/{network_interface_attachment}",
+            ],
+            &["compute"],
+            "network-interface-attachment",
+            args.network_interface_attachment.as_str(),
+        )?;
+    let request = ::origincloud_compute::v1beta1::GetNetworkInterfaceAttachmentRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_network_interface_attachment(&client, request)
+        .await
+        .map_err(api_error)?;
+    json(&response, "origincloud.compute.v1beta1.NetworkInterfaceAttachment")
+}
+async fn call_get_network_interface_attachment(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::GetNetworkInterfaceAttachmentRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::NetworkInterfaceAttachment,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::NetworkInterfaceAttachmentClient::new(client.sdk())
+        .get_network_interface_attachment(request)
+        .await
+}
+/// The flags of `list-network-interface-attachments`.
+#[derive(clap::Args, Debug)]
+pub struct ListNetworkInterfaceAttachmentsArgs {
+    /// The project, such as `my-project-123`. Its id, or its full name, `//resourcemanager.origincloudapis.eu/projects/{project}`, or its relative name, `projects/{project}`. `ORIGINCLOUD_PROJECT`, else the profile's `default-project`, when not given.
+    #[arg(long = "project", value_name = "PROJECT")]
+    pub project: Option<String>,
+    /// The zone to list, such as `eu-central1-az1`. Without it, every zone that offers the service is listed, in catalog order; the profile's `default-zone` isn't used for lists.
+    #[arg(long = "zone", value_name = "ZONE")]
+    pub zone: Option<String>,
+    /// The instance: its id, completed with `--project` and `--zone`, or its full name, `//compute.origincloudapis.eu/projects/{project}/zones/{zone}/instances/{instance}`, or its relative name, `projects/{project}/zones/{zone}/instances/{instance}`.
+    #[arg(long = "instance", value_name = "INSTANCE", required = true)]
+    pub instance: Option<String>,
+    /// The most attachments to return; the server clamps it, and 0 means its
+    /// default.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-size")]
+    pub page_size: Option<i32>,
+    /// A previous response's `nextPageToken`, for the page after it.
+    ///
+    /// Without `--page-size` or `--page-token`, every page is listed. Either needs `--zone`.
+    #[arg(long = "page-token")]
+    pub page_token: Option<String>,
+}
+async fn list_network_interface_attachments(
+    ctx: &Context<'_>,
+    args: ListNetworkInterfaceAttachmentsArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx
+        .names(
+            &[
+                ("project", args.project.as_deref()),
+                ("zone", args.zone.as_deref()),
+                ("instance", args.instance.as_deref()),
+            ],
+        );
+    names.learn_part("projects/{project}", &["resourcemanager"], "project")?;
+    names
+        .learn_part(
+            "projects/{project}/zones/{zone}/instances/{instance}",
+            &["compute"],
+            "instance",
+        )?;
+    let request = ::origincloud_compute::v1beta1::ListNetworkInterfaceAttachmentsRequest {
+        parent: String::new(),
+        page_size: args.page_size.unwrap_or_default(),
+        page_token: args.page_token.clone().unwrap_or_default(),
+    };
+    let client = ctx.client()?;
+    let paging = args.page_size.is_some() || args.page_token.is_some();
+    let parents: Vec<String> = match args.zone.as_deref() {
+        Some(_) => {
+            vec![names.name("projects/{project}/zones/{zone}/instances/{instance}") ?]
+        }
+        None => {
+            if paging {
+                anyhow::bail!(
+                    "--page-size and --page-token list one page of one zone: they need --zone"
+                );
+            }
+            names
+                .check_without(
+                    "projects/{project}/zones/{zone}/instances/{instance}",
+                    "zone",
+                )?;
+            let mut parents = Vec::new();
+            for zone in zones(ctx, "compute").await? {
+                parents
+                    .push(
+                        names
+                            .with_part("zone", &zone)
+                            .name(
+                                "projects/{project}/zones/{zone}/instances/{instance}",
+                            )?,
+                    );
+            }
+            parents
+        }
+    };
+    if paging {
+        let mut request = request;
+        request.parent = parents.into_iter().next().unwrap_or_default();
+        let listed = vec![request.parent.clone()];
+        let page = call_list_network_interface_attachments(&client, request)
+            .await
+            .map_err(api_error)?;
+        return list_json(
+            &page,
+            Listing {
+                field: "networkInterfaceAttachments",
+                item: Some("origincloud.compute.v1beta1.NetworkInterfaceAttachment"),
+                columns: &[],
+                parents: listed,
+                create: None,
+            },
+        );
+    }
+    let mut items = Vec::new();
+    for parent in &parents {
+        let mut request = request.clone();
+        request.parent = parent.clone();
+        loop {
+            let page = call_list_network_interface_attachments(&client, request.clone())
+                .await
+                .map_err(api_error)?;
+            items.extend(page.network_interface_attachments);
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            request.page_token = page.next_page_token;
+        }
+    }
+    list_json(
+        &::origincloud_compute::v1beta1::ListNetworkInterfaceAttachmentsResponse {
+            network_interface_attachments: items,
+            ..::core::default::Default::default()
+        },
+        Listing {
+            field: "networkInterfaceAttachments",
+            item: Some("origincloud.compute.v1beta1.NetworkInterfaceAttachment"),
+            columns: &[],
+            parents,
+            create: None,
+        },
+    )
+}
+async fn call_list_network_interface_attachments(
+    client: &ReadClient,
+    request: ::origincloud_compute::v1beta1::ListNetworkInterfaceAttachmentsRequest,
+) -> ::core::result::Result<
+    ::origincloud_compute::v1beta1::ListNetworkInterfaceAttachmentsResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_compute::v1beta1::NetworkInterfaceAttachmentClient::new(client.sdk())
+        .list_network_interface_attachments(request)
         .await
 }
 /// The flags of `get-placement-group`.
