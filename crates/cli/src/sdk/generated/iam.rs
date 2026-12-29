@@ -30,6 +30,18 @@ pub enum Commands {
     )]
     ListAuditLogEntries(ListAuditLogEntriesArgs),
     #[command(
+        name = "get-condition-key",
+        about = "Returns a condition key",
+        long_about = "Returns a condition key."
+    )]
+    GetConditionKey(GetConditionKeyArgs),
+    #[command(
+        name = "list-condition-keys",
+        about = "Lists every condition key",
+        long_about = "Lists every condition key."
+    )]
+    ListConditionKeys(ListConditionKeysArgs),
+    #[command(
         name = "get-federated-credential",
         about = "Returns a federated credential, deleted or not",
         long_about = "Returns a federated credential, deleted or not. Needs `iam.service_account.get` on the service account."
@@ -98,7 +110,7 @@ pub enum Commands {
     #[command(
         name = "test-iam-permissions",
         about = "Returns the subset of `--permission` the caller holds on an organization or a project, or on one resource in it",
-        long_about = "Returns the subset of `--permission` the caller holds on an organization or a project, or on one resource in it. A permission held on the organization counts for each of its projects; one held on a project counts only there. A role binding limited to a list of resources counts only for the resources it lists, never for the organization or the project itself, so asking about the project answers for each of its resources only as far as bindings on the whole project go: name the resource in `--full-resource-name` to have it answered as a call on that resource is. A permission the catalog doesn't name is never held."
+        long_about = "Returns the subset of `--permission` the caller holds on an organization or a project, or on one resource in it. A permission held on the organization counts for each of its projects; one held on a project counts only there. A role binding limited to a list of resources counts only for the resources it lists, never for the organization or the project itself, so asking about the project answers for each of its resources only as far as bindings on the whole project go: name the resource in `--full-resource-name` to have it answered as a call on that resource is. A permission the catalog doesn't name is never held.\n\nA permission held only through a role binding with a condition is in the answer only when the condition holds for `--context`, at the time of the test. A condition on any key but `request.time` that `--context` has no value for doesn't hold."
     )]
     TestIamPermissions(TestIamPermissionsArgs),
     #[command(
@@ -242,6 +254,8 @@ pub async fn run(
     match command {
         Commands::GetAuditLogEntry(args) => get_audit_log_entry(ctx, args).await,
         Commands::ListAuditLogEntries(args) => list_audit_log_entries(ctx, args).await,
+        Commands::GetConditionKey(args) => get_condition_key(ctx, args).await,
+        Commands::ListConditionKeys(args) => list_condition_keys(ctx, args).await,
         Commands::GetFederatedCredential(args) => {
             get_federated_credential(ctx, args).await
         }
@@ -488,6 +502,86 @@ async fn call_list_audit_log_entries(
 > {
     ::origincloud_iam::v1beta1::AuditLogClient::new(client.sdk())
         .list_audit_log_entries(request)
+        .await
+}
+/// The flags of `get-condition-key`.
+#[derive(clap::Args, Debug)]
+pub struct GetConditionKeyArgs {
+    /// The condition key to return, `conditionKeys/{condition_key}`.
+    ///
+    /// Its id, or its full name, `//iam.origincloudapis.eu/conditionKeys/{condition_key}`, or its relative name, `conditionKeys/{condition_key}`.
+    #[arg(long = "condition-key", value_name = "CONDITION_KEY")]
+    pub condition_key: String,
+}
+async fn get_condition_key(
+    ctx: &Context<'_>,
+    args: GetConditionKeyArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let mut names = ctx.names(&[]);
+    names
+        .learn(
+            &["conditionKeys/{condition_key}"],
+            &["iam"],
+            "condition-key",
+            Some(args.condition_key.as_str()),
+        )?;
+    let name = names
+        .target(
+            &["conditionKeys/{condition_key}"],
+            &["iam"],
+            "condition-key",
+            args.condition_key.as_str(),
+        )?;
+    let request = ::origincloud_iam::v1beta1::GetConditionKeyRequest {
+        name,
+    };
+    let client = ctx.client()?;
+    let response = call_get_condition_key(&client, request).await.map_err(api_error)?;
+    json(&response, "origincloud.iam.v1beta1.ConditionKey")
+}
+async fn call_get_condition_key(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::GetConditionKeyRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::ConditionKey,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::ConditionKeyClient::new(client.sdk())
+        .get_condition_key(request)
+        .await
+}
+/// The flags of `list-condition-keys`.
+#[derive(clap::Args, Debug)]
+pub struct ListConditionKeysArgs {}
+async fn list_condition_keys(
+    ctx: &Context<'_>,
+    _args: ListConditionKeysArgs,
+) -> anyhow::Result<Box<dyn SerializableOutput>> {
+    let request = ::origincloud_iam::v1beta1::ListConditionKeysRequest {
+    };
+    let listed: Vec<String> = Vec::new();
+    let client = ctx.client()?;
+    let response = call_list_condition_keys(&client, request).await.map_err(api_error)?;
+    list_json(
+        &response,
+        Listing {
+            field: "conditionKeys",
+            item: Some("origincloud.iam.v1beta1.ConditionKey"),
+            columns: &[],
+            parents: listed,
+            create: None,
+        },
+    )
+}
+async fn call_list_condition_keys(
+    client: &ReadClient,
+    request: ::origincloud_iam::v1beta1::ListConditionKeysRequest,
+) -> ::core::result::Result<
+    ::origincloud_iam::v1beta1::ListConditionKeysResponse,
+    ::origincloud_core::Error,
+> {
+    ::origincloud_iam::v1beta1::ConditionKeyClient::new(client.sdk())
+        .list_condition_keys(request)
         .await
 }
 /// The flags of `get-federated-credential`.
@@ -1551,6 +1645,20 @@ pub struct TestIamPermissionsArgs {
     /// `--resource` itself.
     #[arg(long = "full-resource-name")]
     pub full_resource_name: Option<String>,
+    /// What to say of the call to test: a value for each condition key, by the
+    /// key as `Permission.condition_keys` writes it, such as the full name of an
+    /// instance for `compute.instance`. The answer is then what a call with
+    /// these values is allowed. A permission is tested only with its own
+    /// `conditionKeys`, so one request can test permissions with different
+    /// keys. `BAD_REQUEST` when a key isn't one ListConditionKeys lists, when a
+    /// value isn't of the key's type, or when a key starts with `request.`:
+    /// those are facts about the call itself, and `request.time` is the time of
+    /// the test. A resource named here need not exist, and the answer doesn't
+    /// say whether it does. Empty to test a call without any of these values.
+    ///
+    /// As KEY=VALUE; repeat for more.
+    #[arg(long = "context", value_name = "KEY=VALUE")]
+    pub context: Vec<TagArg>,
 }
 async fn test_iam_permissions(
     ctx: &Context<'_>,
@@ -1560,6 +1668,7 @@ async fn test_iam_permissions(
         resource: args.resource.clone(),
         permissions: args.permission.clone(),
         full_resource_name: args.full_resource_name.clone().unwrap_or_default(),
+        context: tags(&args.context),
     };
     let client = ctx.client()?;
     let response = call_test_iam_permissions(&client, request).await.map_err(api_error)?;
