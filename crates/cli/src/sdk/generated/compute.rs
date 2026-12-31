@@ -56,7 +56,7 @@ pub enum Commands {
     #[command(
         name = "create-health-check",
         about = "Creates a health check on an instance",
-        long_about = "Creates a health check on an instance. Refused with `BAD_REQUEST` naming `--ipv4-address` when it isn't an address of the instance, and naming `quota` when the instance holds its quota of health checks already."
+        long_about = "Creates a health check on an instance. Refused with `BAD_REQUEST` naming `--ipv4-address` when it isn't an address of the instance, and with `QUOTA_EXCEEDED` when the instance holds its quota of health checks already."
     )]
     CreateHealthCheck(CreateHealthCheckArgs),
     #[command(
@@ -1912,10 +1912,12 @@ pub struct CreateInstanceArgs {
         )
     )]
     pub boot_volume_json: Option<JsonArg<::origincloud_compute::v1beta1::BootVolume>>,
-    /// The network interfaces' full names, in device order, the boot
-    /// interface first; exactly one today. Each is an existing interface in the instance's
-    /// project and zone that nothing else holds, created with the network
-    /// service: its subnet and security groups are the instance's.
+    /// The network interfaces' full names, in the order of their
+    /// `deviceIndex`, the primary first: at least one, and at most the
+    /// instance type's `maxNetworkInterfaces`. Each is an existing interface
+    /// in the instance's project and zone that nothing else holds, created
+    /// with the network service, and is named once. Interfaces in different
+    /// VPCs whose address ranges overlap are refused.
     /// Terminating the instance releases it, and it stays. An instance
     /// launched from a recipe with an interface spec, or before interfaces
     /// were named at launch, shows the interface created for it once it

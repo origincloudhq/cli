@@ -32,7 +32,7 @@ pub enum Commands {
     #[command(
         name = "create-hosted-zone",
         about = "Creates a hosted zone, empty",
-        long_about = "Creates a hosted zone, empty. A public zone starts `PENDING_VERIFICATION`, with the token to publish in `challenge`; a private zone starts `ACTIVE`. Refused with `BAD_REQUEST` for a name the platform keeps for itself, or once the project's or organization's quota of zones is used up, and with `PAYMENT_METHOD_REQUIRED` while the project has no valid billing."
+        long_about = "Creates a hosted zone, empty. A public zone starts `PENDING_VERIFICATION`, with the token to publish in `challenge`; a private zone starts `ACTIVE`. Refused with `BAD_REQUEST` for a name the platform keeps for itself, with `QUOTA_EXCEEDED` once the project's or organization's quota of zones is used up, and with `PAYMENT_METHOD_REQUIRED` while the project has no valid billing."
     )]
     CreateHostedZone(CreateHostedZoneArgs),
     #[command(
@@ -68,7 +68,7 @@ pub enum Commands {
     #[command(
         name = "create-record-set",
         about = "Creates a record set",
-        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP or a network load balancer outside the zone's project, an alias to a network load balancer in a private zone, or once the project's or organization's quota of record sets is used up. An alias to a resource that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
+        long_about = "Creates a record set. Refused with `CONFLICT` when the zone holds a record set of that name and type, or when a CNAME would share its name. Refused with `BAD_REQUEST` for a name outside the zone, a value its type doesn't take, an alias to a Floating IP or a network load balancer outside the zone's project, or an alias to a network load balancer in a private zone, and with `QUOTA_EXCEEDED` once the project's or organization's quota of record sets is used up. An alias to a resource that was created moments ago may be refused with `SERVICE_UNAVAILABLE`, retryable."
     )]
     CreateRecordSet(CreateRecordSetArgs),
     #[command(

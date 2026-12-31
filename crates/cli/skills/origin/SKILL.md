@@ -14,7 +14,7 @@ description: >-
   `origin mcp serve` tools.
 license: Apache-2.0
 metadata:
-  api-revision: "2e29ef1663ba580752c15c58c8b3fbca6bfe1c42"
+  api-revision: "69a3fa8d27e73e44c245df6635e6d02224627ab7"
   cli-version: "7.5.0"
 ---
 # Origin Cloud with the `origin` CLI
