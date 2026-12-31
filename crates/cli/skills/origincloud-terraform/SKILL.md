@@ -11,8 +11,8 @@ description: >-
   service accounts, projects, billing accounts and spend limits.
 license: Apache-2.0
 metadata:
-  api-revision: "2e29ef1663ba580752c15c58c8b3fbca6bfe1c42"
-  provider-version: "0.97.0"
+  api-revision: "69a3fa8d27e73e44c245df6635e6d02224627ab7"
+  provider-version: "0.99.0"
 ---
 # Origin Cloud with Terraform
 

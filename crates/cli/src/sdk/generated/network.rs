@@ -284,7 +284,7 @@ pub enum Commands {
     #[command(
         name = "create-network-load-balancer",
         about = "Creates a network load balancer with a zonal part in each zone named",
-        long_about = "Creates a network load balancer with a zonal part in each zone named. An internet-facing part holds the Floating IP it names until the network load balancer is deleted: refused with `FAILED_PRECONDITION` when the address is associated with a network interface or held by a NAT gateway, a VPN connection or another network load balancer. An internal part takes an address of its subnet. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range, and once the project's or organization's `max_load_balancers` quota is used up, 10 by default. The operation is done once the change is recorded; the network load balancer is `PROVISIONING` until it serves."
+        long_about = "Creates a network load balancer with a zonal part in each zone named. An internet-facing part holds the Floating IP it names until the network load balancer is deleted: refused with `FAILED_PRECONDITION` when the address is associated with a network interface or held by a NAT gateway, a VPN connection or another network load balancer. An internal part takes an address of its subnet. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range, and with `RESOURCE_EXHAUSTED` once the project's or organization's `max_load_balancers` quota is used up, 10 by default. The operation is done once the change is recorded; the network load balancer is `PROVISIONING` until it serves."
     )]
     CreateNetworkLoadBalancer(CreateNetworkLoadBalancerArgs),
     #[command(
@@ -314,7 +314,7 @@ pub enum Commands {
     #[command(
         name = "create-listener",
         about = "Creates a listener",
-        long_about = "Creates a listener. Its target group has to be in the network load balancer's VPC and of the listener's protocol. A second listener on the same protocol and port is refused with `FAILED_PRECONDITION`. A network load balancer holds at most 10 listeners by default, as the `max_listeners_per_load_balancer` quota sets; more are refused with `INVALID_ARGUMENT`. The operation is done once the change is recorded."
+        long_about = "Creates a listener. Its target group has to be in the network load balancer's VPC and of the listener's protocol. A second listener on the same protocol and port is refused with `FAILED_PRECONDITION`. A network load balancer holds at most 10 listeners by default, as the `max_listeners_per_load_balancer` quota sets; more are refused with `RESOURCE_EXHAUSTED`. The operation is done once the change is recorded."
     )]
     CreateListener(CreateListenerArgs),
     #[command(
@@ -622,7 +622,7 @@ pub enum Commands {
     #[command(
         name = "create-target-group",
         about = "Creates a target group in a VPC of the same project and region",
-        long_about = "Creates a target group in a VPC of the same project and region. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range or a missing target selector, and once the project's or organization's `max_target_groups` quota is used up, 20 by default. The operation is done once the change is recorded."
+        long_about = "Creates a target group in a VPC of the same project and region. Refused with `INVALID_ARGUMENT` naming the field for a value out of its range or a missing target selector, and with `RESOURCE_EXHAUSTED` once the project's or organization's `max_target_groups` quota is used up, 20 by default. The operation is done once the change is recorded."
     )]
     CreateTargetGroup(CreateTargetGroupArgs),
     #[command(
