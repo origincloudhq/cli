@@ -326,7 +326,9 @@ async fn config_for_wireguard_is_a_wg_quick_file() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let out = String::from_utf8_lossy(&output.stdout);
     assert!(
-        out.contains("[Interface]\nPrivateKey = <WIREGUARD_PRIVATE_KEY>\nListenPort = 51821\n"),
+        out.contains(
+            "[Interface]\nPrivateKey = <WIREGUARD_PRIVATE_KEY>\nListenPort = 51821\nMTU = 1400\n\n[Peer]\n"
+        ),
         "{out}"
     );
     for part in [
@@ -334,7 +336,7 @@ async fn config_for_wireguard_is_a_wg_quick_file() {
         "PublicKey = GATEWAYPUBLICKEY=",
         "PresharedKey = <PRESHARED_KEY>",
         "Endpoint = 203.0.113.7:51820",
-        "AllowedIPs = 10.0.0.0/16",
+        "AllowedIPs = 10.0.0.0/16\nPersistentKeepalive = 25",
     ] {
         assert!(out.contains(part), "{part}: {out}");
     }
@@ -348,6 +350,25 @@ async fn config_for_wireguard_is_a_wg_quick_file() {
         )
         .await;
     assert_eq!(table.stdout, output.stdout);
+
+    // A device without a port of its own gets both settings too.
+    let server = network(
+        connection("WIREGUARD", ""),
+        json!({
+            "name": "projects/p/regions/r/customerGateways/g",
+            "wireguardPublicKey": "DEVICEPUBLICKEY=",
+        }),
+    )
+    .await;
+    let output = server.run("network", &config("wireguard")).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let out = String::from_utf8_lossy(&output.stdout);
+    assert!(!out.contains("ListenPort"), "{out}");
+    assert!(
+        out.contains("PrivateKey = <WIREGUARD_PRIVATE_KEY>\nMTU = 1400\n\n[Peer]\n"),
+        "{out}"
+    );
+    assert!(out.contains("\nPersistentKeepalive = 25\n"), "{out}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

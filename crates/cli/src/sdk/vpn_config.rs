@@ -280,12 +280,14 @@ fn wireguard(inputs: &Inputs) -> anyhow::Result<String> {
 # key rotated. Add an `Address` for the tunnel's interface if your setup needs one.
 [Interface]
 PrivateKey = {WIREGUARD_PRIVATE_KEY}
-{port}
+{port}MTU = 1400
+
 [Peer]
 PublicKey = {public}
 PresharedKey = {PRESHARED_KEY}
 Endpoint = {endpoint}
 AllowedIPs = {vpc}
+PersistentKeepalive = 25
 ",
         name = connection.name,
         public = connection.wireguard_public_key,
@@ -374,12 +376,17 @@ mod tests {
         assert!(text.contains("Endpoint = 203.0.113.7:51820"));
         assert!(text.contains("AllowedIPs = 10.0.0.0/16"));
         assert!(!text.contains("ListenPort"));
+        assert!(text
+            .contains("[Interface]\nPrivateKey = <WIREGUARD_PRIVATE_KEY>\nMTU = 1400\n\n[Peer]\n"));
+        assert!(text.ends_with("AllowedIPs = 10.0.0.0/16\nPersistentKeepalive = 25\n"));
 
         let mut port = inputs(Type::Wireguard);
         port.customer_gateway.wireguard_port = 51821;
         let text = render(&port, Device::Wireguard).unwrap();
-        assert!(text
-            .contains("[Interface]\nPrivateKey = <WIREGUARD_PRIVATE_KEY>\nListenPort = 51821\n"));
+        assert!(text.contains(
+            "[Interface]\nPrivateKey = <WIREGUARD_PRIVATE_KEY>\nListenPort = 51821\nMTU = 1400\n\n[Peer]\n"
+        ));
+        assert!(text.ends_with("PersistentKeepalive = 25\n"));
     }
 
     #[test]
