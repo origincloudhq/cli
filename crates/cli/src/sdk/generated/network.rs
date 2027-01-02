@@ -4526,8 +4526,17 @@ pub struct CreateNetworkInterfaceArgs {
     /// As KEY=VALUE; repeat for more.
     #[arg(long = "tag", value_name = "KEY=VALUE")]
     pub tag: Vec<TagArg>,
+    /// The full name of the consent to place the interface in the subnet. Only
+    /// Origin Cloud's own services name one, for an interface they place in your
+    /// network: a request of anyone else's that sets it is refused with
+    /// `INVALID_ARGUMENT`. A consent makes one interface: a repeated create
+    /// returns that interface, whatever its `--request-id`, and is refused with
+    /// `FAILED_PRECONDITION` once the interface is deleted. It is never returned.
+    #[arg(long = "consent")]
+    pub consent: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
-    /// operation instead of creating a second network interface. One is generated when not given.
+    /// operation instead of creating a second network interface. With a
+    /// `--consent`, the consent alone decides what a repeat is. One is generated when not given.
     #[arg(long = "request-id")]
     pub request_id: Option<String>,
     /// Print the operation as soon as the API accepts it, instead of waiting until it is done.
@@ -4553,6 +4562,7 @@ async fn create_network_interface(
         subnet,
         source_address_check: args.source_address_check,
         tags: tags(&args.tag),
+        consent: args.consent.clone().unwrap_or_default(),
         ..::core::default::Default::default()
     };
     let request = ::origincloud_network::v1beta1::CreateNetworkInterfaceRequest {
@@ -4592,7 +4602,13 @@ async fn call_create_network_interface(
             true
         ).multiple(
             true
-        ).args(["source_address_check", "no_source_address_check", "tag", "no_tags"])
+        ).args(
+            ["source_address_check",
+            "no_source_address_check",
+            "tag",
+            "no_tags",
+            "consent"]
+        )
     )
 )]
 pub struct UpdateNetworkInterfaceArgs {
@@ -4631,6 +4647,16 @@ pub struct UpdateNetworkInterfaceArgs {
     /// Remove all of its tags.
     #[arg(long = "no-tags", conflicts_with = "tag")]
     pub no_tags: bool,
+    /// The full name of the consent to place the interface in the subnet. Only
+    /// Origin Cloud's own services name one, for an interface they place in your
+    /// network: a request of anyone else's that sets it is refused with
+    /// `INVALID_ARGUMENT`. A consent makes one interface: a repeated create
+    /// returns that interface, whatever its `--request-id`, and is refused with
+    /// `FAILED_PRECONDITION` once the interface is deleted. It is never returned.
+    ///
+    /// Left as it is when not given.
+    #[arg(long = "consent")]
+    pub consent: Option<String>,
     /// A UUID; a repeat with the same id returns the first request's
     /// operation instead of changing the network interface again. One is generated when not given.
     #[arg(long = "request-id")]
@@ -4672,6 +4698,10 @@ async fn update_network_interface(
     if args.no_tags || !args.tag.is_empty() {
         network_interface.tags = tags(&args.tag);
         paths.push("tags".to_owned());
+    }
+    if let Some(value) = args.consent.clone() {
+        network_interface.consent = value;
+        paths.push("consent".to_owned());
     }
     let request = ::origincloud_network::v1beta1::UpdateNetworkInterfaceRequest {
         network_interface: Some(network_interface),
